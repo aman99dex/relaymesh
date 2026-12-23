@@ -32,7 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -60,7 +60,8 @@ fun Home(app: RelayMeshApp, name: String, contacts: List<Contact>, onOpen: (Stri
     val scope = rememberCoroutineScope()
     val neighbours by app.neighbours.collectAsState()
     val latest by app.db.messages().latest().collectAsState(initial = emptyList())
-    val myCard by produceState<String?>(null, name) { value = app.myCard() }
+    var myCard by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(name) { myCard = app.myCard() }
     var notice by remember { mutableStateOf<String?>(null) }
     var showCode by rememberSaveable { mutableStateOf(false) }
     var pasted by rememberSaveable { mutableStateOf<String?>(null) }
