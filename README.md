@@ -1,6 +1,7 @@
 # RelayMesh: an encrypted Android messenger that hops from phone to phone
 
 [![CI](https://github.com/aman99dex/relaymesh/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/aman99dex/relaymesh/actions/workflows/ci.yml)
+[![BLE](https://github.com/aman99dex/relaymesh/actions/workflows/ble.yml/badge.svg?branch=main)](https://github.com/aman99dex/relaymesh/actions/workflows/ble.yml)
 
 RelayMesh sends end-to-end encrypted messages without internet, accounts or servers. If the person you're writing
 to is out of range, other phones carry the message towards them. Those phones can't read it, and can't
@@ -35,9 +36,9 @@ today, use [Briar](https://briarproject.org).
 | Encryption of neighbour links (Noise) | Not built | Message contents don't depend on it; [some metadata does](THREAT_MODEL.md) |
 | Internet transport (Nostr), Wi-Fi Aware, voice, groups, several devices per person | Not built | [Roadmap](docs/ROADMAP.md) |
 
-## See it in a minute
+## See it run
 
-Needs JDK 17. No phone, no emulator, no Android SDK for the demo itself (Gradle still wants `ANDROID_HOME` set to configure the app module).
+Needs JDK 17 and nothing else. The first run also downloads and compiles, so give it a few minutes.
 
 ```
 ./gradlew :node:demo
