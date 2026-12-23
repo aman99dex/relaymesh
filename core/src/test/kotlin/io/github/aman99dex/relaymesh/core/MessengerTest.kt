@@ -1,6 +1,7 @@
 package io.github.aman99dex.relaymesh.core
 
 import java.io.File
+import java.nio.ByteBuffer
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -170,6 +171,74 @@ class MessengerTest {
         assertTrue(bob.inbox.isEmpty())
         alice.send(bob, "still me"); net.run(2_000)
         assertEquals(listOf("Alice: still me"), bob.inbox)
+    }
+
+    @Test fun `a real message from one contact is refused under another's name`() {
+        for (withSession in listOf(false, true)) {
+            val (m, b, a) = listOf("Mallory", "Bob", "Alice").map { User(net, "$it $withSession") }
+            net.connect(m.node, b.node)
+            m.add(b); b.add(m); b.add(a); a.add(b)
+            net.run(2_000)
+            if (withSession) {
+                net.connect(a.node, b.node)
+                net.run(2_000)
+                a.send(b, "real"); net.run(2_000)
+            }
+            val plain = ByteBuffer.allocate(26).putLong(1).putLong(2).putLong(3).put("hi".toByteArray()).array()
+            val (kind, body) = Sessions(m.identity, m.kv).encrypt(b.m.address, plain)
+            assertEquals(Seal.PREKEY_MESSAGE, kind)
+            val before = b.inbox.size
+            b.m.onEnvelope(Seal.seal(Contact(b.m.address, "Bob", b.card.signalKey), a.identity.publicKey, kind, body, 7, net.nowSec + 100))
+            assertEquals(before, b.inbox.size)
+        }
+    }
+
+    @Test fun `a hello made for someone else is refused, and a new one leaves a working session alone`() {
+        line(); befriend()
+        alice.send(bob, "1"); net.run(2_000)
+        val bobAsContact = Contact(bob.m.address, "Bob", bob.card.signalKey)
+        val sessions = Sessions(alice.identity, alice.kv)
+        fun deliver(hello: ByteArray) = bob.m.onEnvelope(Seal.seal(bobAsContact, alice.identity.publicKey, Seal.HELLO, hello, 7, net.nowSec + 100))
+        val dropped = bob.dropped.size
+        deliver(sessions.hello(Contact(Identity.generate().publicKey.toB64(), "Mallory", relay.card.signalKey), true))
+        assertEquals(dropped + 1, bob.dropped.size)
+        val before = bob.kv.get("session", alice.m.address)!!
+        deliver(sessions.hello(bobAsContact, false))
+        assertEquals(dropped + 1, bob.dropped.size)
+        assertContentEquals(before, bob.kv.get("session", alice.m.address)!!)
+    }
+
+    @Test fun `a message sent again because its receipt got lost is shown once`() {
+        line(); befriend()
+        val sent = ArrayList<Envelope>()
+        val offline = Messenger(alice.identity, alice.kv, { net.now }, { sent += it }, alice)
+        offline.send(bob.m.address, "once")
+        bob.m.onEnvelope(sent.single())
+        net.now += 25 * 3600_000L
+        offline.tick()
+        assertEquals(2, sent.map { it.id }.toSet().size)
+        bob.m.onEnvelope(sent.last())
+        assertEquals(listOf("Alice: once"), bob.inbox)
+    }
+
+    @Test fun `a message that could not be saved is neither acknowledged nor lost`() {
+        line(); befriend()
+        val sent = ArrayList<Envelope>()
+        Messenger(alice.identity, alice.kv, { net.now }, { sent += it }, alice).send(bob.m.address, "keep me")
+        val receipts = ArrayList<Envelope>()
+        var diskFull = true
+        val m = Messenger(bob.identity, bob.kv, { net.now }, { receipts += it }, object : Messenger.Listener by bob {
+            override fun onMessage(from: Contact, id: String, text: String, sentAt: Long) {
+                check(!diskFull) { "disk full" }
+                bob.onMessage(from, id, text, sentAt)
+            }
+        })
+        m.onEnvelope(sent.single())
+        assertTrue(receipts.isEmpty())
+        diskFull = false
+        m.onEnvelope(sent.single()) // the ratchet must not have moved, or this would be a duplicate
+        assertEquals(listOf("Alice: keep me"), bob.inbox)
+        assertEquals(1, receipts.size)
     }
 
     @Test fun `prekeys are used once and then deleted`() {

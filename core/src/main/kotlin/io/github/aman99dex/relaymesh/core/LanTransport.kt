@@ -14,6 +14,7 @@ import java.nio.ByteBuffer
 import java.security.SecureRandom
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Semaphore
 import kotlin.concurrent.thread
 
 /**
@@ -32,6 +33,9 @@ class LanTransport(
     private lateinit var events: Transport.Events
     private val open = ConcurrentHashMap.newKeySet<TcpLink>()
     private val discovered = ConcurrentHashMap.newKeySet<Long>()
+    private val inbound = Semaphore(MAX_LINKS)
+    /** Threads that a beacon started. Beacons are easy to fake, so they get few, and one per address. */
+    private val dialing = ConcurrentHashMap.newKeySet<InetAddress>()
     @Volatile private var running = false
     private var server: ServerSocket? = null
     private var beacon: DatagramSocket? = null
@@ -64,11 +68,12 @@ class LanTransport(
     }
 
     private fun serve(socket: Socket) {
-        if (open.size >= MAX_LINKS) socket.close() else daemon("lan-in") { TcpLink(socket).run() }
+        if (!inbound.tryAcquire()) return socket.close()
+        daemon("lan-in") { try { TcpLink(socket).run() } finally { inbound.release() } }
     }
 
     /** Returns when the connection fails or ends. */
-    private fun dial(to: InetSocketAddress) {
+    private fun dial(to: InetSocketAddress, onConnected: () -> Unit = {}) {
         val socket = Socket()
         try {
             // Resolve again each time: a peer named by hostname may have a new address after a restart.
@@ -77,6 +82,7 @@ class LanTransport(
             socket.close()
             return
         }
+        onConnected()
         TcpLink(socket).run()
     }
 
@@ -105,8 +111,11 @@ class LanTransport(
                 val theirs = b.getLong()
                 val peer = InetSocketAddress(packet.address, b.getShort().toInt() and 0xffff)
                 // The lower nonce dials, so two devices that hear each other end up with one link.
-                if (nonce < theirs && open.size < MAX_LINKS && discovered.add(theirs)) {
-                    daemon("lan-dial-$peer") { try { dial(peer) } finally { discovered -= theirs } }
+                if (nonce >= theirs || open.size >= MAX_LINKS || theirs in discovered) continue
+                if (dialing.size >= MAX_DIALING || !dialing.add(packet.address)) continue // the next beacon tries again
+                discovered += theirs
+                daemon("lan-dial-$peer") {
+                    try { dial(peer, onConnected = { dialing -= peer.address }) } finally { dialing -= peer.address; discovered -= theirs }
                 }
             }
         }
@@ -124,6 +133,7 @@ class LanTransport(
 
     private inner class TcpLink(private val socket: Socket) : Link {
         override val mtu get() = this@LanTransport.mtu
+        override val peer: String = socket.inetAddress.hostAddress
         private val queue = ArrayBlockingQueue<ByteArray>(QUEUE_FRAMES)
 
         override fun send(frame: ByteArray) { queue.offer(frame) }
@@ -152,8 +162,10 @@ class LanTransport(
                 events.onUp(this)
                 while (true) {
                     val size = input.readUnsignedShort()
-                    if (size > MAX_FRAME) return
-                    events.onFrame(this, ByteArray(size).also(input::readFully))
+                    if (size !in 1..MAX_FRAME) return
+                    val frame = ByteArray(size).also(input::readFully)
+                    // While we wait here, TCP makes the sender wait too.
+                    while (!events.onFrame(this, frame)) Thread.sleep(BUSY_MS)
                 }
             } catch (_: IOException) {
                 // the neighbour left, or was silent for too long
@@ -169,6 +181,8 @@ class LanTransport(
     private companion object {
         val MAGIC = "RMv1".toByteArray()
         const val MAX_LINKS = 32
+        const val MAX_DIALING = 8
+        const val BUSY_MS = 5L
         const val MAX_FRAME = Fragments.MAX_PACKET + Fragments.HEADER_SIZE
         const val QUEUE_FRAMES = 1024
         const val CONNECT_TIMEOUT_MS = 3_000

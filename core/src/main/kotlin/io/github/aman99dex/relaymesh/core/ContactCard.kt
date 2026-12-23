@@ -1,5 +1,7 @@
 package io.github.aman99dex.relaymesh.core
 
+import org.signal.libsignal.protocol.ecc.ECPublicKey
+
 /**
  * What a contact QR code carries: `relaymesh:2:<rootKey>:<signalKey>:<name>:<signature>` (base64url fields).
  *
@@ -39,6 +41,8 @@ class ContactCard(val name: String, val publicKey: ByteArray, val signalKey: Byt
                 val name = String(parts[2].fromB64())
                 val sig = parts[3].fromB64()
                 if (signalKey.size != SIGNAL_KEY_SIZE) return null
+                // Try the key out. Some bad ones (all zeros) only fail when we first encrypt to them, as a libsignal panic.
+                ECPublicKey(signalKey).seal(ByteArray(1), PREFIX, ByteArray(0))
                 if (name.isBlank() || name.length > MAX_NAME || name.any(Char::isISOControl)) return null
                 if (!Identity.verify(pub, signedBytes(name, pub, signalKey), sig)) return null
                 ContactCard(name, pub, signalKey)

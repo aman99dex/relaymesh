@@ -1,5 +1,6 @@
 package io.github.aman99dex.relaymesh.core
 
+import java.nio.ByteBuffer
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -129,11 +130,10 @@ class RouterTest {
 
     // --- hostile neighbours: `evil` is a raw link into an honest node ---
 
-    private class Evil(val net: TestNet, victim: Int) {
+    private class Evil(val net: TestNet, victim: Int, val link: Int = 1000, peer: String = "evil") {
         val v = net.routers[victim]
-        val link = 1000
         var no = 0
-        init { v.linkUp(link, 512, net.now) }
+        init { v.linkUp(link, 512, net.now, peer) }
         fun envelope(e: Envelope) = packet(byteArrayOf(Router.PACKET_ENVELOPE) + e.encode())
         fun packet(p: ByteArray) = Fragments.split(p, no++, 512).forEach { v.onFrame(link, it, net.now) }
     }
@@ -216,6 +216,110 @@ class RouterTest {
         assertTrue(net.got[2].any { it.id == honest.id })
     }
 
+    @Test fun `a flood of tiny receipts pushes out neither our own mail nor that of others`() {
+        val net = TestNet(MeshConfig(maxSeen = 1_000))
+        net.line(2)
+        val away = net.node()
+        val own = net.data(life = 20 * 3600)
+        val honest = net.data(life = 20 * 3600)
+        net.routers[1].originate(own, net.now)
+        net.routers[0].originate(honest, net.now)
+        net.run(500)
+        val evil = Evil(net, 1)
+        repeat(60) {
+            repeat(60) { evil.envelope(Envelope.receipt(7, net.nowSec + 80_000, net.random.nextBytes(16))) }
+            net.run(1_000)
+        }
+        assertTrue(net.routers[1].stats.evicted > 1_000)
+        net.connect(1, away)
+        net.run(1_000) // and their mail isn't stuck in line behind the junk either
+        assertTrue(net.got[away].any { it.id == own.id })
+        assertTrue(net.got[away].any { it.id == honest.id })
+    }
+
+    @Test fun `reconnecting does not give a flooder new budgets`() {
+        val net = TestNet(MeshConfig(storeBytes = 200_000))
+        val r = net.routers[net.node()]
+        val friend = Evil(net, 0, link = 1, peer = "friend")
+        val honest = List(200) { net.data() }
+        honest.forEach { friend.envelope(it); net.run(40) }
+        repeat(30) { i ->
+            val evil = Evil(net, 0, link = 1000 + i)
+            repeat(100) { evil.envelope(net.data()) }
+            r.linkDown(evil.link)
+        }
+        assertTrue(r.stats.rateLimited > 2_000)
+        val b = net.node()
+        net.connect(0, b)
+        net.run(120_000)
+        // The friend and the flooder hold about half of the store each, not one thirtieth against twenty-nine.
+        val kept = honest.count { h -> net.got[b].any { it.id == h.id } }
+        assertTrue(kept >= 150, "$kept")
+    }
+
+    @Test fun `our own mail stays even when it is the largest part and the flooder keeps changing address`() {
+        val net = TestNet(MeshConfig(storeBytes = 100_000, maxSeen = 300))
+        val r = net.routers[net.node()]
+        val own = List(150) { net.data() }
+        own.forEach { r.originate(it, net.now) }
+        repeat(50) { i -> Evil(net, 0, link = 1000 + i, peer = "address $i").run { repeat(20) { envelope(net.data()) }; v.linkDown(link) } }
+        assertTrue(r.stats.evicted > 500)
+        val b = net.node()
+        net.connect(0, b)
+        net.run(120_000)
+        assertEquals(150, own.count { o -> net.got[b].any { it.id == o.id } })
+    }
+
+    @Test fun `sync finds what is missing among thousands of messages`() {
+        for (common in listOf(900, 1_300, 5_000, 12_000)) {
+            val net = TestNet()
+            val (a, b) = List(2) { net.node() }
+            repeat(common) { i -> net.data(i, life = 20 * 3600).let { e -> net.routers.forEach { it.originate(e, net.now) } } }
+            val onlyA = List(20) { net.data(-1 - it, life = 20 * 3600) }
+            val onlyB = List(20) { net.data(-100 - it, life = 20 * 3600) }
+            onlyA.forEach { net.routers[a].originate(it, net.now) }
+            onlyB.forEach { net.routers[b].originate(it, net.now) }
+            net.run(200)
+            net.connect(a, b)
+            net.run(600_000)
+            assertEquals(onlyA.map { it.id }.toSet(), net.got[b].map { it.id }.toSet(), "$common")
+            assertEquals(onlyB.map { it.id }.toSet(), net.got[a].map { it.id }.toSet(), "$common")
+            assertEquals(40, net.routers.sumOf { it.stats.envelopesSent }, "$common: nothing is sent that the other side has")
+        }
+    }
+
+    @Test fun `a node with nothing gets everything from one with thousands`() {
+        val net = TestNet()
+        val (a, b) = List(2) { net.node() }
+        repeat(3_000) { net.routers[a].originate(net.data(it, life = 20 * 3600), net.now) }
+        net.connect(a, b)
+        net.run(3_000_000)
+        assertEquals(3_000, net.got[b].size)
+    }
+
+    @Test fun `a dead copy does not block an honest carrier that arrives later`() {
+        val net = TestNet()
+        val (a, b, c) = List(3) { net.node() }
+        val e = net.data()
+        net.connect(b, c)
+        val evil = Evil(net, b)
+        evil.envelope(e.withTtl(1))
+        net.run(500)
+        evil.envelope(e.withTtl(2)) // uses up the one extra flood
+        net.run(500)
+        net.routers[a].originate(e, net.now)
+        net.run(1_000)
+        val d = net.node()
+        net.connect(c, d)
+        net.connect(a, b) // B already has the ID, but A sees that B's copy can't travel
+        net.run(120_000)
+        assertEquals(1, net.got[c].size)
+        assertEquals(1, net.got[d].size)
+        val sent = net.routers.sumOf { it.stats.envelopesSent }
+        net.run(300_000)
+        assertEquals(sent, net.routers.sumOf { it.stats.envelopesSent }) // and then it is quiet
+    }
+
     @Test fun `made-up receipts cannot fill the memory`() {
         val net = TestNet(MeshConfig(maxSeen = 100, rateBytesPerSec = 1 shl 28, burstBytes = 1 shl 28))
         net.line(2)
@@ -228,13 +332,18 @@ class RouterTest {
     @Test fun `asking for a sync again and again does not get everything resent`() {
         val net = TestNet()
         net.line(2)
-        repeat(20) { net.routers[0].originate(net.data(), net.now) }
-        net.run(60_000)
-        val evil = Evil(net, 1)
-        val before = net.routers[1].stats.envelopesSent
-        repeat(100) { evil.packet(byteArrayOf(Router.PACKET_HAVE)) } // "I have nothing"
-        val sent = net.routers[1].stats.envelopesSent - before
-        assertTrue(sent <= 20, "sent $sent envelopes")
+        repeat(200) { net.routers[0].originate(net.data(), net.now) }
+        net.run(120_000)
+        assertEquals(200, net.got[1].size)
+        val before = net.routers[1].stats.bytesSent
+        repeat(100) { i ->
+            val evil = Evil(net, 1, link = 1000 + i) // reconnecting each time doesn't help
+            evil.packet(byteArrayOf(Router.PACKET_HAVE) + ByteBuffer.allocate(16).putLong(Long.MIN_VALUE).putLong(Long.MAX_VALUE).array()) // "I have nothing"
+            evil.v.linkDown(evil.link)
+        }
+        val limit = MeshConfig().syncBatchBytes + 100 * 2_000 // plus our own sync list on each connect
+        val sent = net.routers[1].stats.bytesSent - before
+        assertTrue(sent in 50_000..limit, "sent $sent bytes")
     }
 
     @Test fun `random frames never throw`() {

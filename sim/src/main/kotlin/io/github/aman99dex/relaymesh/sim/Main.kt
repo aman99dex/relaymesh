@@ -73,6 +73,16 @@ fun static(config: MeshConfig, n: Int, neighbours: Double, loss: Double = 0.0, b
     return merge(runs.map { it.first }) to runs.map { it.second }.average()
 }
 
+const val BUSY_MESSAGES = 3_000
+
+fun busy(config: MeshConfig, messages: Int = BUSY_MESSAGES, seeds: Int = 2) = merge(perSeed(seeds) { seed ->
+    val rnd = Random(seed)
+    val radio = Radio()
+    val s = Simulation(seed, radio, config, walkers(rnd, 40, Field.square(40, 1.5, radio.rangeM), 1800), List(40) { Role.HONEST }, moving = true)
+    pairs(rnd, (0 until 40).toList(), messages).forEachIndexed { i, (a, b) -> s.send(1_000.0 + i * 600_000.0 / messages, a, b) }
+    s.run(1_800_000.0)
+})
+
 private fun pct(x: Double) = String.format(Locale.ROOT, "%.1f%%", x * 100)
 private fun num(x: Double) = String.format(Locale.ROOT, "%.1f", x)
 private fun sec(ms: Double) = if (ms.isNaN()) "n/a" else String.format(Locale.ROOT, "%.2f s", ms / 1000)
@@ -122,6 +132,13 @@ fun report() = buildString {
             pairs(rnd, (0 until 40).toList()).forEachIndexed { i, (a, b) -> s.send(1_000.0 + i * 3_000, a, b) }
             s.run(900_000.0)
         })
+        listOf(name) + r.cells() + pct(r.acked.toDouble() / r.sent)
+    }))
+
+    appendLine("\n### Many messages at once\n")
+    appendLine("The same walking crowd, but $BUSY_MESSAGES messages in the first 10 minutes of 30. Each phone ends up knowing several thousand IDs, far more than one sync list holds.\n")
+    append(table("Strategy", *METRICS, "Receipt came back", rows = listOf(STRATEGIES.first(), STRATEGIES.last()).map { (name, c) ->
+        val r = busy(c)
         listOf(name) + r.cells() + pct(r.acked.toDouble() / r.sent)
     }))
 

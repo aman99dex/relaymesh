@@ -117,8 +117,8 @@ class Simulation(
             val up = (a to b) in linkIds
             if (near && !up) {
                 val ids = listOf(a to b, b to a).map { (x, y) -> linkEnds.size.also { linkEnds += intArrayOf(x, y); linkIds[x to y] = it } }
-                routers[a].linkUp(ids[0], radio.mtu, clock); arm(a)
-                routers[b].linkUp(ids[1], radio.mtu, clock); arm(b)
+                routers[a].linkUp(ids[0], radio.mtu, clock, "node $b"); arm(a)
+                routers[b].linkUp(ids[1], radio.mtu, clock, "node $a"); arm(b)
             } else if (!near && up) {
                 routers[a].linkDown(linkIds.remove(a to b)!!)
                 routers[b].linkDown(linkIds.remove(b to a)!!)

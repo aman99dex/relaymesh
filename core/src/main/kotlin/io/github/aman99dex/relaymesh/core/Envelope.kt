@@ -4,7 +4,8 @@ import java.nio.ByteBuffer
 import java.security.MessageDigest
 
 /** 128 bits of a SHA-256, used as a map key. */
-data class Id(val hi: Long, val lo: Long) {
+data class Id(val hi: Long, val lo: Long) : Comparable<Id> {
+    override fun compareTo(other: Id) = compareValuesBy(this, other, Id::hi, Id::lo)
     override fun toString() = "%016x%016x".format(hi, lo)
 
     companion object {

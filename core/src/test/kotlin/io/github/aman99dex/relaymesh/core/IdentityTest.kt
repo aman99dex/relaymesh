@@ -68,4 +68,14 @@ class IdentityTest {
         listOf("", "hello", "relaymesh:2:", "relaymesh:2:a:b:c:d", "relaymesh:2:!!:!!:!!:!!", "relaymesh:1:x:y:z")
             .forEach { assertNull(ContactCard.decode(it), it) }
     }
+
+    @Test fun `a signed card with an unusable Signal key is rejected`() {
+        val eve = Identity.generate()
+        val zero = ByteArray(33)
+        val wrongType = ByteArray(33) { 5 }.also { it[0] = 9 }
+        val rightTypeButZeroPoint = ByteArray(33).also { it[0] = 5 } // parses, then makes encryption panic
+        for (key in listOf(zero, wrongType, rightTypeButZeroPoint)) {
+            assertNull(ContactCard.decode(ContactCard("Eve", eve.publicKey, key).encode(eve)))
+        }
+    }
 }
