@@ -81,7 +81,7 @@ From the simulator, which runs the app's own routing code over modelled radios (
 | Naive flooding | 99.5% | 2,194 |
 | RelayMesh | 99.5% | 793 |
 
-Not everything is good news. In a sparser crowd (8 neighbours), 75.5% get through and at most 81% could, because of the 7-hop limit.
+Not everything is good news. In a sparser crowd (8 neighbours), 75.5% get through, while 81% of the pairs are within the 7-hop limit.
 One device flooding junk multiplies everyone's traffic by 12. [All results and assumptions](docs/benchmarks.md).
 
 ## How it works

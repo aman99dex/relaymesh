@@ -1,6 +1,6 @@
 # ADR 0004: Internet transport uses Nostr relays for messages and WebRTC for calls
 
-**Status:** Proposed (implemented in M1/M4)
+**Status:** Proposed. **Not built**
 
 ## Context
 Online delivery needs a place to drop messages for offline recipients. We don't want to run a
