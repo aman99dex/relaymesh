@@ -73,8 +73,10 @@ fun Home(app: RelayMeshApp, name: String, contacts: List<Contact>, onOpen: (Stri
             card == null -> notice = "That isn't a valid RelayMesh contact code."
             card.publicKey.contentEquals(app.identity.publicKey) -> notice = "That's your own code."
             else -> scope.launch {
-                app.addContact(card)
-                notice = "Added ${card.name}. They need to add you too. Compare fingerprints in person."
+                notice = runCatching { app.addContact(card) }.fold(
+                    { "Added ${card.name}. They need to add you too. Compare fingerprints in person." },
+                    { "Couldn't add ${card.name}. Ask them for a new code." },
+                )
             }
         }
     }

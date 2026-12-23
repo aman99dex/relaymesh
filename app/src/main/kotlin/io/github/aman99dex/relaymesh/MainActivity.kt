@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.LifecycleResumeEffect
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,7 +57,10 @@ private fun Screens(app: RelayMeshApp) {
     val contacts by app.db.contacts().all().collectAsState(initial = emptyList())
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     val contact = contacts.firstOrNull { it.publicKey == open }
-    LaunchedEffect(contact) { app.visibleContact = contact?.publicKey }
+    LifecycleResumeEffect(contact) {
+        app.visibleContact = contact?.publicKey
+        onPauseOrDispose { app.visibleContact = null } // off screen, so new messages need a notification again
+    }
     if (contact == null) {
         Home(app, name, contacts) { open = it }
     } else {

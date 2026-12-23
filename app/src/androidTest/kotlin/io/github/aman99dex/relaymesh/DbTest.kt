@@ -3,6 +3,11 @@ package io.github.aman99dex.relaymesh
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.aman99dex.relaymesh.core.Contact as CoreContact
+import io.github.aman99dex.relaymesh.core.Identity
+import io.github.aman99dex.relaymesh.core.MeshNode
+import io.github.aman99dex.relaymesh.core.Messenger
+import io.github.aman99dex.relaymesh.core.Status
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
@@ -33,6 +38,21 @@ class DbTest {
         }
         val db = AppDb.open(context, name) // Room checks the migrated schema against the entities here
         assertEquals(listOf("Old friend"), runBlocking { db.contacts().all().first() }.map { it.name })
+        db.close()
+    }
+
+    /** Android may restart our service with nothing else running, and then the main thread is the first to touch the node. */
+    @Test fun nodeCanBeCreatedOnTheMainThread() {
+        val db = AppDb.open(context, name)
+        lateinit var node: MeshNode
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            node = MeshNode(Identity.generate(), RoomStore(db), object : Messenger.Listener {
+                override fun onMessage(from: CoreContact, id: String, text: String, sentAt: Long) = Unit
+                override fun onStatus(id: String, status: Status) = Unit
+            })
+        }
+        assertEquals(0, node.call { contacts().size }.get())
+        node.stop()
         db.close()
     }
 

@@ -127,12 +127,12 @@ class BleTransport(private val context: Context) : Transport {
         override fun onScanFailed(errorCode: Int) { Log.w(TAG, "scan failed: $errorCode") }
         override fun onScanResult(callbackType: Int, result: ScanResult) {
             val theirs = result.scanRecord?.getServiceData(ParcelUuid(SERVICE))?.takeIf { it.size == 4 }?.let { ByteBuffer.wrap(it).getInt() } ?: return
-            if (nonce < theirs && dialing.size < MAX_DIALED && dialing.add(theirs)) handler.post { ClientLink(theirs).dial(result.device) }
+            if (nonce < theirs && dialing.size < MAX_DIALED && dialing.add(theirs)) handler.post { ClientLink(theirs, result.device).dial() }
         }
     }
 
     /** GATT allows one operation at a time, so frames wait here for the previous one's callback. */
-    private abstract inner class BleLink : Link {
+    private abstract inner class BleLink(override val peer: String) : Link {
         @Volatile override var mtu = 20
         private val queue = ArrayDeque<ByteArray>()
         private var busy = false
@@ -170,10 +170,10 @@ class BleTransport(private val context: Context) : Transport {
     }
 
     /** We dialled: we write, they notify. */
-    private inner class ClientLink(private val theirs: Int) : BleLink() {
+    private inner class ClientLink(private val theirs: Int, private val device: BluetoothDevice) : BleLink(device.address) {
         private var gatt: BluetoothGatt? = null
 
-        fun dial(device: BluetoothDevice) {
+        fun dial() {
             gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
             if (gatt == null) dialing -= theirs
         }
@@ -215,8 +215,10 @@ class BleTransport(private val context: Context) : Transport {
 
             override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) { sent() }
 
-            override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) =
+            // Frames the node has no room for are dropped, here and in the server: blocking would stall the whole Bluetooth stack.
+            override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
                 events.onFrame(this@ClientLink, value)
+            }
 
             @Deprecated("called instead of the one above before Android 13")
             override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
@@ -227,7 +229,7 @@ class BleTransport(private val context: Context) : Transport {
     }
 
     /** They dialled: they write, we notify. */
-    private inner class ServerLink(val device: BluetoothDevice) : BleLink() {
+    private inner class ServerLink(val device: BluetoothDevice) : BleLink(device.address) {
         override fun close() { server?.cancelConnection(device) }
 
         override fun transmit(frame: ByteArray): Boolean {

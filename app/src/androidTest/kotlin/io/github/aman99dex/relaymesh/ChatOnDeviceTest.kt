@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
 import androidx.test.rule.GrantPermissionRule
 import io.github.aman99dex.relaymesh.core.Contact as CoreContact
 import io.github.aman99dex.relaymesh.core.ContactCard
@@ -22,6 +23,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import java.net.InetSocketAddress
@@ -74,6 +76,7 @@ class ChatOnDeviceTest {
         val phone = ContactCard.decode(runBlocking { app.myCard() })!!
         val phoneKey = laptop.mesh.call { addContact(phone).key }.get()
 
+        val laptopKey = laptop.mesh.call { address }.get()
         ui.onNodeWithText("Laptop").performClick()
         type("Message", "hello from the phone")
         ui.onNodeWithText("Send").performClick()
@@ -83,6 +86,12 @@ class ChatOnDeviceTest {
         laptop.mesh.call { send(phoneKey, "hello from the laptop") }.get()
         waitFor("hello from the laptop")
         assertNotNull(laptop.delivered.poll(30, TimeUnit.SECONDS))
+
+        assertEquals(laptopKey, app.visibleContact)
+        ui.activityRule.scenario.moveToState(Lifecycle.State.CREATED) // as when the user goes to another app
+        assertNull("a chat in the background must not silence notifications", app.visibleContact)
+        ui.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        ui.waitUntil(5_000) { app.visibleContact == laptopKey }
 
         ui.activityRule.scenario.recreate()
         waitFor("hello from the laptop") // back in the same conversation, read from the database

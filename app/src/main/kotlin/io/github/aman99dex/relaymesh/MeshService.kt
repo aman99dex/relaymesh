@@ -14,6 +14,7 @@ import android.util.Log
 import io.github.aman99dex.relaymesh.core.LanTransport
 import java.io.IOException
 import java.net.InetSocketAddress
+import java.util.concurrent.Executors
 
 /**
  * A foreground service, because Android stops Bluetooth scans and sockets of background apps within
@@ -26,11 +27,18 @@ class MeshService : Service() {
     private var ble: BleTransport? = null
     private var dialed: Pair<String, LanTransport>? = null
     private var multicast: WifiManager.MulticastLock? = null
+    /** Opening the database and the sockets is too slow for the main thread, and Room refuses it there. */
+    private val worker = Executors.newSingleThreadExecutor()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         goForeground()
+        worker.execute(::addTransports)
+        return START_STICKY
+    }
+
+    private fun addTransports() {
         if (lan == null) {
             // Without this lock many phones drop incoming broadcasts, and no LAN neighbour would be found.
             multicast = getSystemService(WifiManager::class.java)?.createMulticastLock("relaymesh")?.apply { acquire() }
@@ -43,12 +51,14 @@ class MeshService : Service() {
             dialed = parsePeer(app.lanPeer)?.let { app.lanPeer to LanTransport(port = null, peers = listOf(it)).also(app.node::add) }
         }
         if (ble == null && BleTransport.permitted(this)) ble = BleTransport(this).also(app.node::add)
-        return START_STICKY
     }
 
     override fun onDestroy() {
-        listOfNotNull(lan, ble, dialed?.second).forEach { it.stop() }
-        multicast?.release()
+        worker.execute {
+            listOfNotNull(lan, ble, dialed?.second).forEach { it.stop() }
+            multicast?.release()
+        }
+        worker.shutdown()
     }
 
     private fun goForeground() {
