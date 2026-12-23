@@ -80,7 +80,7 @@ From the simulator, which runs the app's own routing code over modelled radios (
 | 100 people standing, 20 neighbours on average | Delivered | Sends per message |
 |---|---|---|
 | Naive flooding | 99.5% | 2,194 |
-| RelayMesh | 100% | 1,014 |
+| RelayMesh | 100% | 1,012 |
 
 **A phone can't hold 20 Bluetooth connections; about 7 is the limit.** The second table shows how the routing behaves in a dense network, not what
 phones would do in one. With 8 neighbours, which is closer to real, 81% get through. That's every pair within the 7-hop limit, and no more.

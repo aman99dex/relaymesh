@@ -58,9 +58,11 @@ class Router(
      * address (easy over BLE) gets a new one each time, so this slows floods down but can't stop them.
      */
     private class Peer(var tokens: Double, var refilledAt: Long) {
-        var pushWindowStart = 0L
+        /** What it made us send since [windowStart]: envelopes it lacks, and lists of what we have. */
+        var windowStart = 0L
         var pushedBytes = 0
-        /** IDs first heard from this device, oldest first, and the ones among them that are in the store. */
+        var lists = 0
+        /** IDs first heard from this device or sent in answer to it, oldest first, and the ones among them that are in the store. */
         val ids = LinkedHashSet<Id>()
         val mail = LinkedHashSet<Id>()
         var mailBytes = 0
@@ -80,6 +82,8 @@ class Router(
         var copies = 1
         var forwardPending = false
         var reforwarded = false
+        /** Made on this device: it starts with its full TTL, at once, to everyone. */
+        var ours = false
     }
 
     private class Timer(val at: Long, val seq: Long, val run: (Long) -> Unit)
@@ -89,7 +93,10 @@ class Router(
     private val peers = HashMap<String, Peer>()
     /** Not in [peers], so nothing that a neighbour does can push out our own mail. The messenger bounds that. */
     private val local = Peer(0.0, 0)
+    /** Whose envelope the layer above is looking at. A receipt it originates meanwhile counts as theirs, or they could fill [local]. */
+    private var hearingFrom: Peer? = null
     private val seen = TreeMap<Id, Seen>()
+    private val mailByTag = HashMap<Id, LinkedHashSet<Seen>>() // only what is in the store
     private val delivered = HashMap<Id, Seen>() // tag -> the receipt for it that lasts longest
     private val timers = PriorityQueue<Timer>(compareBy<Timer>({ it.at }, { it.seq }))
     private var timerSeq = 0L
@@ -113,7 +120,7 @@ class Router(
         // Too many for one meeting: start anywhere, so that short meetings don't always cover the same part.
         if (lists > MAX_LISTS_ON_CONTACT) n.cursor = random.nextLong()
         // Sent even when empty: "I have nothing" is what makes the neighbour push its store.
-        repeat(lists.coerceIn(1, MAX_LISTS_ON_CONTACT)) { sendHave(n) }
+        repeat(lists.coerceIn(1, MAX_LISTS_ON_CONTACT)) { sendHave(n, now) }
         scheduleSync(n, now)
     }
 
@@ -121,7 +128,8 @@ class Router(
 
     /** Hands our own envelope to the mesh. Doing it twice (say, after a restart) is harmless. */
     fun originate(e: Envelope, now: Long) {
-        if (e.id !in seen) accept(e, local, null, now)
+        if (e.id in seen) return
+        accept(e, hearingFrom?.takeIf { e.type == Envelope.RECEIPT } ?: local, null, now)
     }
 
     fun onFrame(link: Int, frame: ByteArray, now: Long) {
@@ -209,7 +217,7 @@ class Router(
 
     private fun accept(e: Envelope, source: Peer, link: Int?, now: Long) {
         val s = Seen(e.id, e.tag, e.expiresAt, source, e.ttl)
-        if (link != null) s.holders += link
+        if (link == null) s.ours = true else s.holders += link
         seen[e.id] = s
         source.ids += e.id
 
@@ -224,7 +232,11 @@ class Router(
             storedBytes += e.size
             source.mail += e.id
             source.mailBytes += e.size
-            if (source !== local) onEnvelope(e)
+            if (e.type == Envelope.DATA) mailByTag.getOrPut(e.tag) { LinkedHashSet() } += s
+            if (link != null) {
+                hearingFrom = source
+                try { onEnvelope(e) } finally { hearingFrom = null }
+            }
             // onEnvelope may have answered with a receipt, which purges this envelope again.
             if (s.stored != null) scheduleForward(e, s, now)
         }
@@ -232,9 +244,9 @@ class Router(
     }
 
     private fun scheduleForward(e: Envelope, s: Seen, now: Long) {
-        if (s.source !== local && s.ttl <= 1) return dropUnlessStoring(s)
+        if (!s.ours && s.ttl <= 1) return dropUnlessStoring(s)
         s.forwardPending = true
-        val delay = if (s.source === local || config.jitterMs == 0L) 0 else random.nextLong(config.jitterMs)
+        val delay = if (s.ours || config.jitterMs == 0L) 0 else random.nextLong(config.jitterMs)
         at(now + delay) {
             s.forwardPending = false
             when {
@@ -242,7 +254,7 @@ class Router(
                 s.copies >= config.suppressAfter -> stats.suppressed++
                 else -> {
                     val lacking = neighbours.values.filter { it.link !in s.holders }
-                    val to = if (s.source === local || lacking.size <= config.fanout) lacking else lacking.shuffled(random).take(config.fanout)
+                    val to = if (s.ours || lacking.size <= config.fanout) lacking else lacking.shuffled(random).take(config.fanout)
                     to.forEach { sendEnvelope(it, e, s) }
                 }
             }
@@ -253,7 +265,7 @@ class Router(
     private fun dropUnlessStoring(s: Seen) { if (!config.storeAndForward) unstore(s) }
 
     /** What a copy we send carries. Relaying costs one; our own mail starts with all of it. */
-    private fun ttlFor(s: Seen) = if (s.source === local) s.ttl else s.ttl - 1
+    private fun ttlFor(s: Seen) = if (s.ours) s.ttl else s.ttl - 1
 
     private fun sendEnvelope(n: Neighbour, e: Envelope, s: Seen) {
         s.holders += n.link
@@ -270,12 +282,14 @@ class Router(
 
     private fun scheduleSync(n: Neighbour, now: Long) {
         at(now + config.syncIntervalMs + random.nextLong(config.syncIntervalMs / 4 + 1)) { t ->
-            if (neighbours[n.link] === n) { sendHave(n); scheduleSync(n, t) }
+            if (neighbours[n.link] === n) { sendHave(n, t); scheduleSync(n, t) }
         }
     }
 
     /** Lists what we have seen from [Neighbour.cursor] on, and says where the list ends, so a gap in it means something. */
-    private fun sendHave(n: Neighbour) {
+    private fun sendHave(n: Neighbour, now: Long) {
+        startWindow(n.peer, now)
+        if (++n.peer.lists > MAX_LISTS_ON_CONTACT) return // or reconnecting would draw them without end
         val page = seen.tailMap(Id(n.cursor, Long.MIN_VALUE)).values.take(MAX_HAVE + 1)
         val to = if (page.size > MAX_HAVE) page[MAX_HAVE - 1].id.hi else Long.MAX_VALUE
         val listed = page.take(MAX_HAVE)
@@ -286,10 +300,17 @@ class Router(
         sendPacket(n, PACKET_HAVE, b.array())
     }
 
+    private fun startWindow(p: Peer, now: Long) {
+        if (now - p.windowStart in 0 until config.syncIntervalMs / 2) return
+        p.windowStart = now
+        p.pushedBytes = 0
+        p.lists = 0
+    }
+
     private fun onHave(n: Neighbour, body: ByteArray, now: Long) {
         if (body.size < 16 || (body.size - 16) % 9 != 0) { stats.malformed++; return }
         val p = n.peer
-        if (now - p.pushWindowStart !in 0 until config.syncIntervalMs / 2) { p.pushWindowStart = now; p.pushedBytes = 0 }
+        startWindow(p, now)
         // A list of 17 bytes can ask for everything we have, so what one device can make us send is limited.
         if (p.pushedBytes >= config.syncBatchBytes) { stats.rateLimited++; return }
         val b = ByteBuffer.wrap(body)
@@ -313,15 +334,14 @@ class Router(
         }
     }
 
-    private fun purge(tag: Id) = seen.values.forEach { s ->
-        if (s.stored?.let { it.type == Envelope.DATA && it.tag == tag } == true) { unstore(s); stats.purged++ }
-    }
+    private fun purge(tag: Id) = mailByTag[tag]?.toList()?.forEach { unstore(it); stats.purged++ }
 
     private fun unstore(s: Seen) {
         val size = s.stored?.size ?: return
         storedBytes -= size
         s.source.mailBytes -= size
         s.source.mail -= s.id
+        mailByTag[s.tag]?.let { it -= s; if (it.isEmpty()) mailByTag -= s.tag }
         s.stored = null
         s.holders.clear()
     }

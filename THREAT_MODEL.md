@@ -35,10 +35,10 @@ Out of scope: malware on the phone, a thief with an unlocked phone, Android or l
 | Show a message twice by replaying it | The ratchet rejects reused keys; message IDs are remembered too | `a replay after the router forgot it…` |
 | Forge a delivery receipt | Needs a secret from inside the message | `forged receipt is rejected` |
 | Crash a node with malformed bytes | Decoders check sizes and return null | Fixed-seed fuzz tests in `WireTest` and `RouterTest` |
-| Exhaust memory or threads | Limits per link on queued frames and fragments, per address on bytes, and in total on storage, remembered IDs, links and dials. A LAN neighbour that sends too fast is made to wait; BLE frames are dropped | `a neighbour that sends faster than we work has to wait`, `reassembler memory stays bounded…`, `made-up receipts cannot fill the memory`, `fake beacons cannot start many threads` |
+| Exhaust memory or threads | Limits per link on queued frames and fragments, per address on bytes, and in total on storage, remembered IDs, links and dials. Only messages the user wrote are outside the storage and ID limits; receipts and answers to hellos are not. A LAN neighbour that sends too fast is made to wait; BLE frames are dropped | `a neighbour that sends faster than we work has to wait`, `reassembler memory stays bounded…`, `made-up receipts cannot fill the memory`, `a contact cannot fill the memory with our receipts` (and `…hellos`), `fake beacons cannot start many threads` |
 | Push our own unsent mail out of the store | Our own mail is never evicted | `our own mail stays even when…` |
 | Crash the app with a crafted contact code | The key inside is tried out before the card is accepted | `a signed card with an unusable Signal key is rejected` |
-| Trigger large answers with tiny requests | An address can make us push at most 64 KB per 15 s with sync lists | `asking for a sync again and again…` |
+| Trigger large answers with tiny requests | Per address and 15 s: at most 64 KB of answers to sync lists, and 8 lists of our own | `asking for a sync again and again…`, `reconnecting does not draw sync lists without end` |
 | Block a message by sending garbage under its ID | IDs are hashes of the content | `garbage cannot take a real message's place…` |
 | Copy the storage of a locked phone | SQLCipher, with a key sealed by the Android Keystore | By design; not tested against forensic tools |
 

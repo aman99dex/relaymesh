@@ -26,7 +26,7 @@ falling only from 2,194 to 1,722 in a dense crowd.
 **Cause:** those techniques assume a radio where one transmission reaches everyone. GATT connections
 are point to point: staying quiet saves one node's sends, but each node that does forward still sends once per neighbour.
 
-**Fix:** forward to at most 5 random neighbours, and let the periodic sync reach anyone that was missed. That gave 793. (Today it's 1,014: see 12.)
+**Fix:** forward to at most 5 random neighbours, and let the periodic sync reach anyone that was missed. That gave 793. (Today it's 1,012: see 12.)
 
 ## 4. Rate limiting made junk floods worse
 Each neighbour was limited to one new message per second, to contain a flooder. In a one-seed trial with three flooders among 100 nodes, delivery
@@ -106,7 +106,7 @@ looked like something the neighbour lacked.
 
 **Fix:** a list states the range of IDs it covers, and only that range is answered. Lists also carry the TTL now, because a copy whose TTL
 had been cut to 1 used to block honest carriers for good. That second change raised delivery in the simulator from 75.5% to
-81% at 8 neighbours, which is everything the hop limit allows. It costs more sends: 1,014 instead of 793 in the dense crowd. A simulation with 3,000 messages
+81% at 8 neighbours, which is everything the hop limit allows. It costs more sends: 1,012 instead of 793 in the dense crowd. A simulation with 3,000 messages
 was added: the old code delivered 68.4% of them, the new code all of them.
 
 ## 13. The app crashed when Android restarted it
@@ -139,3 +139,15 @@ can't replace a working session, without the list of received IDs, and without t
 **Cause:** the hostile tests sent mostly garbage, which fails for many reasons. They never sent a message that was right in every way but one.
 
 **Fix:** a test for each, checked the same way: take the check out, see the test fail, put it back.
+
+## 17. The fix for 14 opened a new hole
+A contact could fill a node's memory and stop it from relaying for others. Found by the second review.
+
+**Cause:** "our own mail is never evicted" was applied to everything this device creates. But a receipt is created because someone else sent something.
+A hostile contact could seal one hello again and again, each copy counted as new, and each drew a receipt that was kept until it expired. With a limit of 1,000 IDs, 1,600 copies
+left 1,601 entries. From then on every stranger's message was evicted on arrival. While fixing it we found that hellos asking for an answer were worse: each drew a new 2 KB envelope.
+
+**Why the tests missed it:** they checked that a flooder couldn't push out our mail, but not what else counted as ours.
+
+**Fix:** a receipt counts for the address whose message it answers, and is evicted with the rest of that address's traffic. A contact gets an answer to a hello at most twice in
+a message lifetime. The question to ask about an exemption is who can add to it.

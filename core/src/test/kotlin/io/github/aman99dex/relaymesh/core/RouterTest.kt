@@ -257,6 +257,65 @@ class RouterTest {
         assertTrue(kept >= 150, "$kept")
     }
 
+    /** The contact makes one valid hello and seals it again and again, so each copy is new and calls for an answer. */
+    private fun hostileContact(wantReply: Boolean) {
+        val net = TestNet(MeshConfig(maxSeen = 1_000))
+        val r = net.routers[net.node()]
+        val quiet = object : Messenger.Listener {
+            override fun onMessage(from: Contact, id: String, text: String, sentAt: Long) = Unit
+            override fun onStatus(id: String, status: Status) = Unit
+        }
+        val bob = Messenger(Identity.generate(), MemoryStore(), { net.now }, { r.originate(it, net.now) }, quiet)
+        net.handlers[0] = bob::onEnvelope
+        val identity = Identity.generate()
+        val store = MemoryStore()
+        val mallory = Messenger(identity, store, { net.now }, {}, quiet)
+        bob.addContact(ContactCard.decode(mallory.card("Mallory"))!!)
+        val bobAsContact = mallory.addContact(ContactCard.decode(bob.card("Bob"))!!)
+        val hello = Sessions(identity, store).hello(bobAsContact, wantReply)
+        val own = net.data(life = 20 * 3600)
+        r.originate(own, net.now)
+        val evil = Evil(net, 0)
+        repeat(1_600) { evil.envelope(Seal.seal(bobAsContact, identity.publicKey, Seal.HELLO, hello, 1, net.nowSec + 80_000)); net.run(100) }
+        evil.v.linkDown(evil.link)
+        assertTrue(r.stats.purged > 1_000, "the answers were not sent: ${r.stats}")
+        assertTrue(r.seenCount <= 1_000, "${r.seenCount} IDs")
+        assertTrue(r.storedBytes < 100_000, "${r.storedBytes} bytes")
+        val (x, y) = List(2) { net.node() }
+        net.connect(x, 0); net.connect(0, y)
+        net.run(1_000)
+        val e = net.data()
+        net.routers[x].originate(e, net.now)
+        net.run(100_000)
+        assertTrue(net.got[y].any { it.id == e.id }, "no longer relays for strangers")
+        assertTrue(net.got[y].any { it.id == own.id })
+    }
+
+    @Test fun `a contact cannot fill the memory with our receipts`() = hostileContact(wantReply = false)
+    @Test fun `a contact cannot fill the memory with our hellos`() = hostileContact(wantReply = true)
+
+    @Test fun `reconnecting does not draw sync lists without end`() {
+        val net = TestNet()
+        val r = net.routers[net.node()]
+        repeat(8_000) { r.originate(net.data(it, life = 20 * 3600), net.now) }
+        net.run(100)
+        val before = r.stats.bytesSent
+        repeat(100) { Evil(net, 0, link = 1000 + it).run { v.linkDown(link) } }
+        assertTrue(r.stats.bytesSent - before in 50_000..70_000, "${r.stats.bytesSent - before} bytes")
+    }
+
+    @Test fun `a receipt does not cost a search through everything we know`() {
+        val net = TestNet(MeshConfig(storeBytes = 1 shl 30, rateBytesPerSec = 1 shl 28, burstBytes = 1 shl 28))
+        val r = net.routers[net.node()]
+        repeat(45_000) { r.originate(net.data(it), net.now) }
+        val evil = Evil(net, 0)
+        val receipts = List(3_000) { Envelope.receipt(7, net.nowSec + 7200, net.random.nextBytes(16)) }
+        val started = System.nanoTime()
+        receipts.forEach(evil::envelope)
+        val ms = (System.nanoTime() - started) / 1_000_000
+        assertTrue(ms < 1_000, "$ms ms") // about 20 with an index, several thousand with a scan
+    }
+
     @Test fun `our own mail stays even when it is the largest part and the flooder keeps changing address`() {
         val net = TestNet(MeshConfig(storeBytes = 100_000, maxSeen = 300))
         val r = net.routers[net.node()]

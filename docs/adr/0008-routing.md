@@ -30,8 +30,8 @@ Against hostile neighbours:
 | Garbage under a real message's ID | Impossible: the ID is a hash of the content |
 | Expiry far in the future | Rejected beyond 24 h plus 1 h of clock skew |
 | Fragment bombs | At most 8 partial packets of 8 KB per neighbour, 30 s each |
-| Filling the store or the seen-list | 4 MB and 50,000 IDs; evicts from whichever address filled the most, and never our own mail. **Doesn't hold against someone who keeps changing address** |
-| Asking for everything again and again | 64 KB of answers per address and 15 s |
+| Filling the store or the seen-list | 4 MB and 50,000 IDs; evicts from whichever address filled the most, and never our own mail. A receipt we send counts for the address whose message it answers. **Doesn't hold against someone who keeps changing address** |
+| Asking for everything again and again | 64 KB of answers and 8 sync lists per address and 15 s |
 | Flooding with junk | A byte limit per neighbour protects CPU and memory. **It does not protect the airtime.** |
 
 The effect of each part is measured in [benchmarks.md](../benchmarks.md).

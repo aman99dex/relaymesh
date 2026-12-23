@@ -13,7 +13,7 @@ In a crowd where everyone has 20 neighbours, one message is sent over 2,000 time
 - **Fan-out:** forward to 5 random neighbours, not all.
 
 The first two are the textbook answer, and they barely helped: 2,194 sends became 1,722. They
-were designed for radios where one transmission reaches everyone. GATT links go to one phone each. Limiting the fan-out brought it to 675, or 1,014
+were designed for radios where one transmission reaches everyone. GATT links go to one phone each. Limiting the fan-out brought it to 675, or 1,012
 with the syncs described next.
 **Lesson: measure the standard solution in your own conditions.**
 

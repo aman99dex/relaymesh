@@ -114,7 +114,7 @@ class Messenger(
         try {
             commit {
                 when (opened.kind) {
-                    Seal.HELLO -> if (sessions.onHello(from, opened.body)) sendHello(from)
+                    Seal.HELLO -> if (sessions.onHello(from, opened.body) && mayAnswerHello(from)) sendHello(from)
                     Seal.PREKEY_MESSAGE, Seal.MESSAGE -> sessions.decrypt(from.key, opened.kind, opened.body)?.let { onText(from, it) }
                     else -> return@commit // from a newer version; no receipt, so the sender keeps it
                 }
@@ -163,6 +163,14 @@ class Messenger(
         val id = outbox().entries.firstOrNull { it.value.envelope?.tag == e.tag }?.key ?: return
         kv.delete(OUTBOX, id)
         if (!id.startsWith(HELLO_KEY)) listener.onStatus(id, Status.DELIVERED)
+    }
+
+    /** Twice in a message lifetime is plenty for a contact whose first try got lost, and stops one from drawing 2 KB with every hello. */
+    private fun mayAnswerHello(c: Contact): Boolean {
+        val last = kv.get("answered", c.key)?.let { ByteBuffer.wrap(it).getLong() }
+        if (last != null && now() - last in 0 until lifetimeSec * 1000 / 2) return false
+        kv.put("answered", c.key, ByteBuffer.allocate(8).putLong(now()).array())
+        return true
     }
 
     private fun sendHello(c: Contact) {
