@@ -35,8 +35,10 @@ Out of scope: malware on the phone, a thief with an unlocked phone, Android or l
 | Show a message twice by replaying it | The ratchet rejects reused keys; message IDs are remembered too | `a replay after the router forgot it…` |
 | Forge a delivery receipt | Needs a secret from inside the message | `forged receipt is rejected` |
 | Crash a node with malformed bytes | Decoders check sizes and return null | Fixed-seed fuzz tests in `WireTest` and `RouterTest` |
-| Exhaust memory | Limits per neighbour on fragments, bytes and storage | `reassembler memory stays bounded…`, `a flooder is rate limited…`, `made-up receipts cannot fill the memory` |
-| Trigger large answers with tiny requests | A neighbour's sync list is answered at most every 15 s per link | `asking for a sync again and again…` |
+| Exhaust memory or threads | Limits per link on queued frames and fragments, per address on bytes, and in total on storage, remembered IDs, links and dials. A LAN neighbour that sends too fast is made to wait; BLE frames are dropped | `a neighbour that sends faster than we work has to wait`, `reassembler memory stays bounded…`, `made-up receipts cannot fill the memory`, `fake beacons cannot start many threads` |
+| Push our own unsent mail out of the store | Our own mail is never evicted | `our own mail stays even when…` |
+| Crash the app with a crafted contact code | The key inside is tried out before the card is accepted | `a signed card with an unusable Signal key is rejected` |
+| Trigger large answers with tiny requests | An address can make us push at most 64 KB per 15 s with sync lists | `asking for a sync again and again…` |
 | Block a message by sending garbage under its ID | IDs are hashes of the content | `garbage cannot take a real message's place…` |
 | Copy the storage of a locked phone | SQLCipher, with a key sealed by the Android Keystore | By design; not tested against forensic tools |
 
@@ -58,8 +60,12 @@ Out of scope: malware on the phone, a thief with an unlocked phone, Android or l
 
 **Availability**
 - **Junk floods work.** Nothing tells a relay which envelopes are junk. In simulation, one flooder among 100
-  nodes multiplies the network's traffic by 12.
-- **Relays can drop everything.** In simulation, delivery falls from 75.5% to 53.5% when 30 of 100 nodes do.
+  nodes makes the others send 11 times as many envelopes and 15 times as many bytes.
+- **A flooder that keeps changing its address can push other people's mail out of a relay.** Storage and byte limits are counted
+  per Bluetooth or IP address, the only name a neighbour has. One address evicts its own junk first. But BLE addresses are made to
+  rotate, and each new one starts with fresh limits. Only our own mail is safe from this.
+- **One device can take all 32 LAN connections**, or the 8 dials that discovery may have in progress, and keep others out.
+- **Relays can drop everything.** In simulation, delivery falls from 81% to 55% when 30 of 100 nodes do.
 - **A contact can burn your battery** with valid messages. There is no way to block or remove a contact yet.
 
 **On the phone**

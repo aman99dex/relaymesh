@@ -80,10 +80,11 @@ From the simulator, which runs the app's own routing code over modelled radios (
 | 100 people standing, 20 neighbours on average | Delivered | Sends per message |
 |---|---|---|
 | Naive flooding | 99.5% | 2,194 |
-| RelayMesh | 99.5% | 793 |
+| RelayMesh | 100% | 1,014 |
 
-Not everything is good news. In a sparser crowd (8 neighbours), 75.5% get through, while 81% of the pairs are within the 7-hop limit.
-One device flooding junk multiplies everyone's traffic by 12. [All results and assumptions](docs/benchmarks.md).
+**A phone can't hold 20 Bluetooth connections; about 7 is the limit.** The second table shows how the routing behaves in a dense network, not what
+phones would do in one. With 8 neighbours, which is closer to real, 81% get through. That's every pair within the 7-hop limit, and no more.
+One device flooding junk makes the others send 11 times as many envelopes and 15 times as many bytes. [All results and assumptions](docs/benchmarks.md).
 
 ## How it works
 

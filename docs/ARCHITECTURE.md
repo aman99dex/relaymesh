@@ -68,7 +68,7 @@ sequenceDiagram
 
 ```
 Frame     packetNo u16 | index u8 | count u8 | data                     one link's MTU
-Packet    1 | envelope      or      2 | list of 8-byte ID prefixes      at most 8 KB
+Packet    1 | envelope      or      2 | from i64 | to i64 | (ID prefix i64, ttl u8)*      at most 8 KB
 Envelope  version u8 | type u8 | ttl u8 | expiresAt u32 | tag 16 | payload
   DATA      payload = HPKE(secret 16 | kind u8 | sender 32 | length u16 | body | padding), 512 to 4096 bytes
   RECEIPT   payload = secret 16

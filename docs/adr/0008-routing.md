@@ -13,7 +13,8 @@ useful, and a node that advertises a good route can swallow traffic. Envelopes h
    cancels the forward.
 2. **Store and sync.** Nodes keep envelopes until they expire or a receipt appears. On contact, and about every
    30 s after that, neighbours exchange lists of 8-byte ID prefixes and push what the other lacks
-   (epidemic routing). This repairs losses and carries messages between groups that never meet.
+   (epidemic routing). A list holds up to 900 IDs in order and states the range it covers. Only that range is answered, and
+   the next list continues where it ended. Each ID comes with the TTL of the copy, so that a neighbour can replace a copy that can't travel on. This repairs losses and carries messages between groups that never meet.
 3. **`Router` does no I/O.** It has no threads, sockets or clock. Frames and time go in, frames come out. The app, the CLI and
    the simulator run the same class.
 4. **Fragments live for one hop.** Each relay reassembles, because MTUs differ per link and deduplication
@@ -24,12 +25,13 @@ Against hostile neighbours:
 | Attack | Defence |
 |---|---|
 | Replay | The seen-list lasts until expiry; after that the envelope is rejected as expired |
-| Raising the TTL | Capped at 7, and each node forwards a given envelope at most twice |
-| Cutting the TTL | If a copy with a higher TTL arrives later, it is forwarded once more |
+| Raising the TTL | Capped at 7, and each node floods a given envelope at most twice. Better TTLs after that travel only by sync, which has a budget |
+| Cutting the TTL | If a copy with a higher TTL arrives later, it is forwarded once more. Sync lists show the TTL, so a carrier that comes by later knows its copy is needed |
 | Garbage under a real message's ID | Impossible: the ID is a hash of the content |
 | Expiry far in the future | Rejected beyond 24 h plus 1 h of clock skew |
 | Fragment bombs | At most 8 partial packets of 8 KB per neighbour, 30 s each |
-| Filling the store | 4 MB limit; evicts from whichever neighbour filled the most |
+| Filling the store or the seen-list | 4 MB and 50,000 IDs; evicts from whichever address filled the most, and never our own mail. **Doesn't hold against someone who keeps changing address** |
+| Asking for everything again and again | 64 KB of answers per address and 15 s |
 | Flooding with junk | A byte limit per neighbour protects CPU and memory. **It does not protect the airtime.** |
 
 The effect of each part is measured in [benchmarks.md](../benchmarks.md).

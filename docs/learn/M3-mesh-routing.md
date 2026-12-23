@@ -13,12 +13,14 @@ In a crowd where everyone has 20 neighbours, one message is sent over 2,000 time
 - **Fan-out:** forward to 5 random neighbours, not all.
 
 The first two are the textbook answer, and they barely helped: 2,194 sends became 1,722. They
-were designed for radios where one transmission reaches everyone. GATT links go to one phone each. Limiting the fan-out brought it to 793.
+were designed for radios where one transmission reaches everyone. GATT links go to one phone each. Limiting the fan-out brought it to 675, or 1,014
+with the syncs described next.
 **Lesson: measure the standard solution in your own conditions.**
 
 ## 3. Store-and-forward
 If the recipient isn't reachable now, someone may walk towards them later. Phones keep envelopes and, when they meet,
-compare lists: "I have 1, 2, 3." "I have 2, 4." Each hands over what the other lacks. It's how
+compare lists: "Between 1 and 5, I have 1, 2, 3." "Between 1 and 5, I have 2, 4." Each hands over what the other lacks. The range matters: without it,
+"4 isn't on your list" could mean that you lack it, or that your list was too long to fit. It's how
 an epidemic spreads, so it's called **epidemic routing**.
 
 In the simulated walking crowd, flooding alone delivered 22%. With store-and-forward it was 100%, after a median wait of 24 seconds.

@@ -26,7 +26,7 @@ falling only from 2,194 to 1,722 in a dense crowd.
 **Cause:** those techniques assume a radio where one transmission reaches everyone. GATT connections
 are point to point: staying quiet saves one node's sends, but each node that does forward still sends once per neighbour.
 
-**Fix:** forward to at most 5 random neighbours, and let the periodic sync reach anyone that was missed. That gave 793.
+**Fix:** forward to at most 5 random neighbours, and let the periodic sync reach anyone that was missed. That gave 793. (Today it's 1,014: see 12.)
 
 ## 4. Rate limiting made junk floods worse
 Each neighbour was limited to one new message per second, to contain a flooder. In a one-seed trial with three flooders among 100 nodes, delivery
@@ -80,5 +80,62 @@ Rereading the router as an attacker would, after everything worked:
 - **Receipts for messages that never existed.** Every receipt's tag was remembered until it expired. The list of envelope IDs had
   a size limit, but this list next to it didn't.
 
-**Fix:** one answer per 15 seconds and link, and the same size limit for both lists. Each has a test that failed before the fix. The benchmark
-results didn't change by a byte, so honest traffic never hits the limit there.
+**Fix:** a limit on what sync lists can make a node send, and the same size limit for both lists. Each has a test that failed before the fix.
+
+---
+
+The rest was found by an independent review after everything above was done and all tests passed. That is the most useful lesson on this page.
+
+## 11. One socket could take down a node in 15 seconds
+**Cause:** the network threads handed frames to the mesh thread through a queue without a limit. The byte limit was checked *after* the queue, so
+frames that would be rejected still took up memory. A frame of zero bytes cost the sender nothing at all.
+
+**Why the tests missed it:** the hostile tests called `Router` directly, so the queue in front of it wasn't there. The threat model said
+"bounded memory", and that was only true for the part we had tested.
+
+**Fix:** at most 128 waiting frames per link. After that the TCP reader waits, which makes the sender wait. BLE drops the frame. The new
+test floods a real socket and checks how much gets accepted.
+
+## 12. Sync stopped working after 1,000 messages
+Two phones that knew more than 1,000 envelopes could each lack one and never find out, while sending 64 KB of duplicates every round.
+
+**Cause:** the list held the *newest* 1,000 IDs, but the answer went through the store from the *oldest*. Anything the list had no room for
+looked like something the neighbour lacked.
+
+**Why the tests missed it:** the largest test and simulation had a few hundred messages. The limit was a constant in the code, and nothing went past it.
+
+**Fix:** a list states the range of IDs it covers, and only that range is answered. Lists also carry the TTL now, because a copy whose TTL
+had been cut to 1 used to block honest carriers for good. That second change raised delivery in the simulator from 75.5% to
+81% at 8 neighbours, which is everything the hop limit allows. It costs more sends: 1,014 instead of 793 in the dense crowd. A simulation with 3,000 messages
+was added: the old code delivered 68.4% of them, the new code all of them.
+
+## 13. The app crashed when Android restarted it
+**Cause:** Android restarts a foreground service by itself, on the main thread, with no screen open. The service was then the first to touch the
+node, whose constructor read the database. Room refuses that on the main thread and throws.
+
+**Why the tests missed it:** every test opens the app's screen first, and the screen happened to create the node on another thread.
+
+**Fix:** the node reads its store only on its own thread, and the service does its setup in the background.
+
+## 14. A flooder could erase other people's mail, and ours
+**Cause:** the store evicted from the neighbour that used the most, but the list of known IDs dropped the oldest, whoever it came from. 50,000 tiny receipts
+pushed out everything, including the user's own unsent messages. And "neighbour" meant connection, so reconnecting reset every limit.
+
+**Fix:** both follow the same rule now, our own mail is never evicted, and limits belong to an address. Someone who keeps changing
+Bluetooth address still gets around that. The threat model says so.
+
+## 15. A contact code could crash the app
+A card with a correct signature but an unusable Signal key was accepted. The crash came later, when the app first encrypted to it.
+
+**Cause:** the signature proves who made the card, not that its contents make sense. Checking that the key *parses* wasn't enough either: 32 zero bytes
+parse, and then libsignal panics with an `AssertionError`, which `catch (e: Exception)` doesn't catch.
+
+**Fix:** decoding a card encrypts one byte to its key. If that fails, it isn't a valid card.
+
+## 16. Security checks that no test would miss
+The reviewer removed checks one by one and ran the tests. Everything still passed without the identity check, without the recipient in the signed hello, without the rule that a hello
+can't replace a working session, without the list of received IDs, and without the database transaction.
+
+**Cause:** the hostile tests sent mostly garbage, which fails for many reasons. They never sent a message that was right in every way but one.
+
+**Fix:** a test for each, checked the same way: take the check out, see the test fail, put it back.

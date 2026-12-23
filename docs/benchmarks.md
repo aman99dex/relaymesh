@@ -1,7 +1,7 @@
 # Benchmarks
 
 **These numbers come from a simulator, not from phones.** The routing code is the same `Router` class
-the app runs; the radios are a model. Reproduce them with one command (about a minute of CPU time on a laptop):
+the app runs; the radios are a model. Reproduce them with one command (two to four minutes on a laptop):
 
 ```
 ./gradlew :sim:run
@@ -27,14 +27,18 @@ rows, not as predictions. "Sends" and "KB" include receipts, sync lists and frag
 
 - **Store-and-forward is what makes a mesh of people useful.** In the walking crowd, flooding alone
   delivers 22%; the default delivers all of it, with a median wait of 24 s.
-- **In a dense crowd, limiting fan-out matters most.** With 20 neighbours, the default makes 793 envelope
+- **In a dense crowd, limiting fan-out matters most.** With 20 neighbours, the default makes 1,014 envelope
   sends per message where naive flooding makes 2,194. Jitter and suppression alone only get to 1,722.
   They are designed for broadcast radios, and GATT links aren't.
-- **Sync lists are expensive.** They double the bytes in dense networks (366 KB against 177 KB at 20 neighbours).
-- **The TTL costs deliveries.** Even with no loss, some pairs at most 7 hops apart don't get through: a
-  copy that took a longer route arrives first with less TTL left.
-- **Junk floods hurt, and we have no good answer.** One flooder in 100 nodes makes the network carry 12 times the
-  traffic. The per-neighbour byte limit doesn't help, because a BLE radio is slower than the limit.
+  Phones can't hold 20 connections, so read those rows as a stress test of the routing, not as a forecast.
+- **Syncing is expensive.** It more than doubles the bytes in dense networks (408 KB against 177 KB at 20 neighbours).
+- **With syncs, everyone within 7 hops is reached.** Flooding alone misses some of them, because a copy that took a
+  longer route arrives first with less TTL left. Sync lists carry the TTL, so a neighbour with a better copy
+  sends it. The price is a long tail: at 8 neighbours the p95 is 19 s, because those copies wait for the next sync.
+- **It keeps working with thousands of messages**, but slowly. 3,000 messages among 40 walking people all arrive, after a
+  median of 161 s.
+- **Junk floods hurt, and we have no good answer.** One flooder in 100 nodes makes the others send 11 times as many
+  envelopes and 15 times as many bytes. The per-neighbour byte limit doesn't help, because a BLE radio is slower than the limit.
   Stricter limits of 1 and 0.5 new envelopes per second per neighbour were tried and removed. In a one-seed
   trial, delivery fell from 60% to 52% and 45%, because honest relays hit the limit too.
 
@@ -49,13 +53,13 @@ Default configuration, no loss, 40 messages per seed from one end to the other.
 | Hops | Delivered | Median | p95 | Envelope sends per message | KB sent per message |
 |---|---|---|---|---|---|
 | 1 | 100.0% | 0.06 s | 0.06 s | 2.0 | 0.8 |
-| 2 | 100.0% | 0.18 s | 0.22 s | 4.0 | 1.6 |
-| 3 | 100.0% | 0.29 s | 0.36 s | 6.0 | 2.4 |
-| 4 | 100.0% | 0.40 s | 0.49 s | 8.0 | 3.2 |
-| 5 | 100.0% | 0.51 s | 0.61 s | 10.0 | 4.0 |
-| 6 | 100.0% | 0.62 s | 0.74 s | 12.0 | 4.8 |
-| 7 | 100.0% | 0.74 s | 0.85 s | 14.0 | 5.6 |
-| 8 | 0.0% | n/a | n/a | 7.0 | 4.6 |
+| 2 | 100.0% | 0.18 s | 0.22 s | 4.0 | 1.7 |
+| 3 | 100.0% | 0.29 s | 0.36 s | 6.0 | 2.5 |
+| 4 | 100.0% | 0.40 s | 0.49 s | 8.0 | 3.4 |
+| 5 | 100.0% | 0.51 s | 0.61 s | 10.0 | 4.2 |
+| 6 | 100.0% | 0.62 s | 0.74 s | 12.0 | 5.0 |
+| 7 | 100.0% | 0.74 s | 0.85 s | 14.0 | 5.9 |
+| 8 | 0.0% | n/a | n/a | 7.0 | 4.8 |
 
 ### Density
 
@@ -66,23 +70,23 @@ Default configuration, no loss, 40 messages per seed from one end to the other.
 | 4 | naive flood | 21.0% | 21.0% | 0.34 s | 0.66 s | 64.0 | 26.9 |
 | 4 | + jitter and suppression | 21.0% | 21.0% | 0.39 s | 0.89 s | 55.5 | 24.4 |
 | 4 | + fan-out of 5 | 21.0% | 21.0% | 0.42 s | 0.89 s | 54.5 | 23.9 |
-| 4 | + store-and-forward (default) | 21.0% | 21.0% | 0.44 s | 1.02 s | 56.7 | 30.2 |
+| 4 | + store-and-forward (default) | 21.0% | 21.0% | 0.43 s | 1.03 s | 57.5 | 32.3 |
 | 6 | naive flood | 53.0% | 49.5% | 0.50 s | 0.95 s | 256.5 | 88.5 |
 | 6 | + jitter and suppression | 53.0% | 50.0% | 0.62 s | 1.23 s | 219.7 | 81.9 |
 | 6 | + fan-out of 5 | 53.0% | 49.0% | 0.59 s | 1.17 s | 188.4 | 69.9 |
-| 6 | + store-and-forward (default) | 53.0% | 52.0% | 0.63 s | 1.12 s | 203.5 | 95.4 |
+| 6 | + store-and-forward (default) | 53.0% | 53.0% | 0.65 s | 1.31 s | 223.1 | 105.6 |
 | 8 | naive flood | 81.0% | 74.0% | 0.56 s | 1.08 s | 535.1 | 158.0 |
 | 8 | + jitter and suppression | 81.0% | 77.0% | 0.72 s | 1.33 s | 439.4 | 145.3 |
 | 8 | + fan-out of 5 | 81.0% | 68.0% | 0.67 s | 1.24 s | 325.9 | 106.9 |
-| 8 | + store-and-forward (default) | 81.0% | 75.5% | 0.74 s | 1.33 s | 366.4 | 161.8 |
+| 8 | + store-and-forward (default) | 81.0% | 81.0% | 0.83 s | 18.94 s | 437.9 | 183.6 |
 | 12 | naive flood | 99.0% | 93.5% | 0.58 s | 1.05 s | 1167.6 | 306.5 |
 | 12 | + jitter and suppression | 99.0% | 96.5% | 0.76 s | 1.33 s | 947.4 | 277.0 |
 | 12 | + fan-out of 5 | 99.0% | 89.5% | 0.71 s | 1.17 s | 532.4 | 152.5 |
-| 12 | + store-and-forward (default) | 99.0% | 94.5% | 0.73 s | 1.31 s | 606.2 | 261.9 |
+| 12 | + store-and-forward (default) | 99.0% | 99.0% | 0.73 s | 7.43 s | 768.3 | 293.5 |
 | 20 | naive flood | 100.0% | 99.5% | 0.61 s | 1.13 s | 2194.2 | 528.6 |
 | 20 | + jitter and suppression | 100.0% | 100.0% | 0.73 s | 1.38 s | 1722.3 | 470.2 |
 | 20 | + fan-out of 5 | 100.0% | 99.5% | 0.62 s | 1.10 s | 675.3 | 177.0 |
-| 20 | + store-and-forward (default) | 100.0% | 99.5% | 0.62 s | 1.09 s | 793.0 | 366.2 |
+| 20 | + store-and-forward (default) | 100.0% | 100.0% | 0.64 s | 1.09 s | 1013.9 | 408.0 |
 
 ### Frame loss
 
@@ -91,13 +95,13 @@ Default configuration, no loss, 40 messages per seed from one end to the other.
 | Loss per frame | Strategy | Delivered | Median | p95 | Envelope sends per message | KB sent per message |
 |---|---|---|---|---|---|---|
 | 0.0% | naive flood | 74.0% | 0.56 s | 1.08 s | 535.1 | 158.0 |
-| 0.0% | + store-and-forward (default) | 75.5% | 0.74 s | 1.33 s | 366.4 | 161.8 |
+| 0.0% | + store-and-forward (default) | 81.0% | 0.83 s | 18.94 s | 437.9 | 183.6 |
 | 5.0% | naive flood | 65.0% | 0.58 s | 1.10 s | 476.8 | 145.3 |
-| 5.0% | + store-and-forward (default) | 72.5% | 0.73 s | 24.95 s | 347.4 | 151.8 |
+| 5.0% | + store-and-forward (default) | 81.0% | 0.79 s | 53.36 s | 442.9 | 179.9 |
 | 10.0% | naive flood | 55.0% | 0.59 s | 1.19 s | 413.3 | 131.9 |
-| 10.0% | + store-and-forward (default) | 66.0% | 0.82 s | 39.03 s | 333.6 | 145.1 |
+| 10.0% | + store-and-forward (default) | 79.0% | 0.92 s | 126.97 s | 458.8 | 183.7 |
 | 20.0% | naive flood | 43.0% | 0.63 s | 1.13 s | 309.3 | 99.8 |
-| 20.0% | + store-and-forward (default) | 60.0% | 1.11 s | 104.54 s | 289.8 | 123.8 |
+| 20.0% | + store-and-forward (default) | 71.5% | 1.62 s | 172.09 s | 450.9 | 177.4 |
 
 ### Sparse crowd on the move
 
@@ -108,7 +112,16 @@ Default configuration, no loss, 40 messages per seed from one end to the other.
 | naive flood | 22.0% | 0.22 s | 0.59 s | 30.0 | 10.4 | 22.0% |
 | + jitter and suppression | 22.0% | 0.24 s | 0.77 s | 25.4 | 9.1 | 21.5% |
 | + fan-out of 5 | 22.0% | 0.25 s | 0.77 s | 24.1 | 8.7 | 21.5% |
-| + store-and-forward (default) | 100.0% | 24.28 s | 117.34 s | 105.4 | 62.7 | 100.0% |
+| + store-and-forward (default) | 100.0% | 24.35 s | 107.34 s | 223.4 | 81.4 | 100.0% |
+
+### Many messages at once
+
+The same walking crowd, but 3000 messages in the first 10 minutes of 30. Each phone ends up knowing several thousand IDs, far more than one sync list holds.
+
+| Strategy | Delivered | Median | p95 | Envelope sends per message | KB sent per message | Receipt came back |
+|---|---|---|---|---|---|---|
+| naive flood | 14.4% | 0.23 s | 0.71 s | 16.6 | 6.8 | 14.1% |
+| + store-and-forward (default) | 100.0% | 161.45 s | 676.73 s | 403.1 | 149.3 | 100.0% |
 
 ### Hostile relays
 
@@ -116,13 +129,13 @@ Default configuration, no loss, 40 messages per seed from one end to the other.
 
 | Attack | Hostile nodes | Delivered | Median | p95 | Envelope sends per message | KB sent per message |
 |---|---|---|---|---|---|---|
-| black hole | 0 | 75.5% | 0.74 s | 1.33 s | 366.4 | 161.8 |
-| black hole | 10 | 71.0% | 0.81 s | 1.50 s | 328.0 | 144.8 |
-| black hole | 30 | 53.5% | 0.75 s | 12.86 s | 202.2 | 89.9 |
-| black hole | 50 | 43.5% | 0.81 s | 26.79 s | 118.7 | 52.5 |
-| cuts TTL to 1 | 10 | 77.0% | 0.82 s | 1.36 s | 331.8 | 148.2 |
-| cuts TTL to 1 | 30 | 78.0% | 0.84 s | 1.77 s | 219.8 | 103.7 |
-| floods junk | 1 | 71.7% | 0.92 s | 33.20 s | 4593.0 | 2672.9 |
-| floods junk | 3 | 71.7% | 3.60 s | 63.05 s | 8764.2 | 5085.9 |
+| black hole | 0 | 81.0% | 0.83 s | 18.94 s | 437.9 | 183.6 |
+| black hole | 10 | 78.0% | 0.84 s | 28.16 s | 396.4 | 165.6 |
+| black hole | 30 | 55.0% | 0.75 s | 22.24 s | 231.4 | 100.8 |
+| black hole | 50 | 45.0% | 0.83 s | 31.39 s | 138.2 | 60.7 |
+| cuts TTL to 1 | 10 | 83.0% | 0.88 s | 24.28 s | 399.4 | 167.8 |
+| cuts TTL to 1 | 30 | 86.0% | 0.90 s | 17.39 s | 277.1 | 119.9 |
+| floods junk | 1 | 75.8% | 1.00 s | 53.79 s | 4900.7 | 2835.9 |
+| floods junk | 3 | 77.5% | 10.64 s | 110.79 s | 9060.1 | 5208.0 |
 
 <!-- end of results -->
