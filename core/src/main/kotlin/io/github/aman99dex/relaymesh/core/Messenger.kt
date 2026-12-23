@@ -33,6 +33,8 @@ class Messenger(
     /** Called inside the transaction, so writes to the same database commit or roll back with the session. */
     interface Listener {
         fun onMessage(from: Contact, id: String, text: String, sentAt: Long)
+        /** A message we wrote has been saved. [onStatus] reports what happens to it next. */
+        fun onQueued(to: Contact, id: String, text: String) = onStatus(id, Status.QUEUED)
         fun onStatus(id: String, status: Status)
         fun onDropped(reason: String) = Unit
     }
@@ -94,7 +96,7 @@ class Messenger(
         val id = UUID.randomUUID().toString()
         val o = Outgoing(c.key, now(), text, null)
         kv.put(OUTBOX, id, o.encode())
-        listener.onStatus(id, Status.QUEUED)
+        listener.onQueued(c, id, text)
         if (sessions.has(c.key)) encryptAndSend(id, o)
         else if (kv.get(OUTBOX, HELLO_KEY + c.key) == null) sendHello(c)
         id

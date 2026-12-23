@@ -11,6 +11,8 @@ data class MeshConfig(
     val jitterMs: Long = 100,
     /** Hearing this many copies while waiting cancels the forward: the neighbourhood is already covered. */
     val suppressAfter: Int = 3,
+    /** A relay forwards to at most this many random neighbours that may lack the message. Syncs reach the rest. */
+    val fanout: Int = 5,
     /** Keep envelopes until they expire and offer them to neighbours that lack them. */
     val storeAndForward: Boolean = true,
     val storeBytes: Int = 4 shl 20,
@@ -119,6 +121,10 @@ class Router(
         }
     }
 
+    /**
+     * Caps the CPU and memory one neighbour can use. It does not stop junk from crowding a slow radio:
+     * that needs less than this allows, and nothing tells a relay which envelopes are junk.
+     */
     private fun charge(n: Neighbour, cost: Int, now: Long): Boolean {
         n.tokens = minOf(config.burstBytes.toDouble(), n.tokens + maxOf(0, now - n.refilledAt) * config.rateBytesPerSec / 1000.0)
         n.refilledAt = now
@@ -144,8 +150,9 @@ class Router(
         s.copies++
         if (s.forwardPending) {
             s.ttl = maxOf(s.ttl, ttl)
-        } else if (ttl - s.ttl >= TTL_JUMP && !s.reforwarded) {
-            // Our first copy had an oddly low TTL: a hostile relay may have cut it to kill the message here.
+        } else if (ttl > s.ttl && !s.reforwarded) {
+            // The first copy took a detour, or a hostile relay cut its TTL to kill the message here.
+            // Once per envelope, or feeding us rising TTLs would buy an attacker extra sends.
             s.reforwarded = true
             s.ttl = ttl
             s.copies = 1
@@ -181,7 +188,11 @@ class Router(
             when {
                 s.stored == null -> Unit // delivered or evicted while we waited
                 s.copies >= config.suppressAfter -> stats.suppressed++
-                else -> neighbours.values.filter { it.link !in s.holders }.forEach { sendEnvelope(it, e, s) }
+                else -> {
+                    val lacking = neighbours.values.filter { it.link !in s.holders }
+                    val to = if (s.source == LOCAL || lacking.size <= config.fanout) lacking else lacking.shuffled(random).take(config.fanout)
+                    to.forEach { sendEnvelope(it, e, s) }
+                }
             }
             dropUnlessStoring(s)
         }
@@ -259,7 +270,6 @@ class Router(
         const val MAX_HAVE = 1000
         const val ENVELOPE_COST = 512
         const val CLOCK_SKEW_SEC = 3600L
-        private const val TTL_JUMP = 3
         private const val SWEEP_MS = 10_000L
     }
 }

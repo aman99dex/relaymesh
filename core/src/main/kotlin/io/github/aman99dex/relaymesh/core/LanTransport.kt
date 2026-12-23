@@ -7,6 +7,7 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
 import java.nio.ByteBuffer
@@ -86,9 +87,10 @@ class LanTransport(
         val message = ByteBuffer.allocate(14).put(MAGIC).putLong(nonce).putShort(boundPort!!.toShort()).array()
         daemon("lan-beacon") {
             while (running) {
-                try {
-                    socket.send(DatagramPacket(message, message.size, InetAddress.getByName("255.255.255.255"), port))
-                } catch (_: IOException) { /* no network right now */ }
+                // Per interface, because 255.255.255.255 leaves through only one of them.
+                for (to in broadcastAddresses()) {
+                    try { socket.send(DatagramPacket(message, message.size, to, port)) } catch (_: IOException) { /* interface went down */ }
+                }
                 Thread.sleep(BEACON_MS)
             }
         }
@@ -108,6 +110,12 @@ class LanTransport(
                 }
             }
         }
+    }
+
+    private fun broadcastAddresses(): List<InetAddress> = try {
+        NetworkInterface.getNetworkInterfaces().asSequence().filter { it.isUp }.flatMap { it.interfaceAddresses }.mapNotNull { it.broadcast }.toList()
+    } catch (_: IOException) {
+        emptyList()
     }
 
     private fun daemon(name: String, body: () -> Unit) = thread(name = name, isDaemon = true) {
