@@ -71,3 +71,14 @@ them devices. The test was also weaker than intended: messages could have gone o
 Timers were stored as wall-clock times. If the phone's clock was corrected by an hour, every pending forward and sync would have waited an hour.
 
 **Fix:** when time goes backwards, the router moves its timers by the same amount. Test: `setting the clock back does not stall the mesh`.
+
+## 10. Two holes for a hostile neighbour
+Rereading the router as an attacker would, after everything worked:
+
+- **Five bytes for 64 KB.** A sync list that says "I have nothing" makes a node push what it stores. Nothing stopped a neighbour from
+  saying it again at once, and getting it all again.
+- **Receipts for messages that never existed.** Every receipt's tag was remembered until it expired. The list of envelope IDs had
+  a size limit, but this list next to it didn't.
+
+**Fix:** one answer per 15 seconds and link, and the same size limit for both lists. Each has a test that failed before the fix. The benchmark
+results didn't change by a byte, so honest traffic never hits the limit there.

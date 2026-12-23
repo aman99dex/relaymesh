@@ -216,6 +216,27 @@ class RouterTest {
         assertTrue(net.got[2].any { it.id == honest.id })
     }
 
+    @Test fun `made-up receipts cannot fill the memory`() {
+        val net = TestNet(MeshConfig(maxSeen = 100, rateBytesPerSec = 1 shl 28, burstBytes = 1 shl 28))
+        net.line(2)
+        val evil = Evil(net, 1)
+        repeat(1_000) { evil.envelope(Envelope.receipt(7, net.nowSec + 3600, net.random.nextBytes(Envelope.SECRET_SIZE))) }
+        assertTrue(net.routers[1].seenCount <= 100)
+        assertTrue(net.routers[1].receiptCount <= 100)
+    }
+
+    @Test fun `asking for a sync again and again does not get everything resent`() {
+        val net = TestNet()
+        net.line(2)
+        repeat(20) { net.routers[0].originate(net.data(), net.now) }
+        net.run(60_000)
+        val evil = Evil(net, 1)
+        val before = net.routers[1].stats.envelopesSent
+        repeat(100) { evil.packet(byteArrayOf(Router.PACKET_HAVE)) } // "I have nothing"
+        val sent = net.routers[1].stats.envelopesSent - before
+        assertTrue(sent <= 20, "sent $sent envelopes")
+    }
+
     @Test fun `random frames never throw`() {
         val net = TestNet(MeshConfig(rateBytesPerSec = 1 shl 28, burstBytes = 1 shl 28))
         net.line(2)

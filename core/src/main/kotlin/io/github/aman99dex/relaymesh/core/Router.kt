@@ -50,6 +50,7 @@ class Router(
     private class Neighbour(val link: Int, val mtu: Int, var tokens: Double, var refilledAt: Long) {
         val reassembler = Reassembler()
         var packetNo = 0
+        var answeredHaveAt: Long? = null
     }
 
     private class Seen(val expiresAt: Long, val source: Int, var ttl: Int) {
@@ -66,7 +67,7 @@ class Router(
     val stats = Stats()
     private val neighbours = LinkedHashMap<Int, Neighbour>()
     private val seen = LinkedHashMap<Id, Seen>()
-    private val delivered = HashMap<Id, Long>() // receipt tag -> expiry
+    private val delivered = LinkedHashMap<Id, Long>() // receipt tag -> expiry
     private val timers = PriorityQueue<Timer>(compareBy<Timer>({ it.at }, { it.seq }))
     private var timerSeq = 0L
     private var nextSweep = 0L
@@ -76,6 +77,7 @@ class Router(
 
     val links: Set<Int> get() = neighbours.keys
     val seenCount get() = seen.size
+    internal val receiptCount get() = delivered.size
     val nextDeadline: Long? get() = timers.peek()?.at
 
     fun linkUp(link: Int, mtu: Int, now: Long) {
@@ -103,7 +105,7 @@ class Router(
                 val e = Envelope.decode(body)
                 if (e == null) stats.malformed++ else receive(n, e, now)
             }
-            PACKET_HAVE -> if (config.storeAndForward) onHave(n, body)
+            PACKET_HAVE -> if (config.storeAndForward) onHave(n, body, now)
             else -> stats.malformed++
         }
     }
@@ -177,6 +179,7 @@ class Router(
 
         if (e.type == Envelope.RECEIPT) {
             if (delivered.put(e.tag, e.expiresAt) == null) purge(e.tag)
+            if (delivered.size > config.maxSeen) delivered.remove(delivered.keys.first())
         } else if (e.tag in delivered) {
             return // already at its destination; carrying it further is wasted airtime
         }
@@ -232,8 +235,11 @@ class Router(
         }
     }
 
-    private fun onHave(n: Neighbour, body: ByteArray) {
+    private fun onHave(n: Neighbour, body: ByteArray, now: Long) {
         if (body.size % 8 != 0) { stats.malformed++; return }
+        // A list of five bytes can make us send 64 KB, so answer no more often than an honest neighbour would ask.
+        if (n.answeredHaveAt?.let { now - it in 0 until config.syncIntervalMs / 2 } == true) { stats.rateLimited++; return }
+        n.answeredHaveAt = now
         val b = ByteBuffer.wrap(body)
         val theirs = HashSet<Long>()
         while (b.hasRemaining()) theirs += b.getLong()

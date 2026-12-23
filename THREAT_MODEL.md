@@ -35,7 +35,8 @@ Out of scope: malware on the phone, a thief with an unlocked phone, Android or l
 | Show a message twice by replaying it | The ratchet rejects reused keys; message IDs are remembered too | `a replay after the router forgot it…` |
 | Forge a delivery receipt | Needs a secret from inside the message | `forged receipt is rejected` |
 | Crash a node with malformed bytes | Decoders check sizes and return null | Fixed-seed fuzz tests in `WireTest` and `RouterTest` |
-| Exhaust memory | Limits per neighbour on fragments, bytes and storage | `reassembler memory stays bounded…`, `a flooder is rate limited…` |
+| Exhaust memory | Limits per neighbour on fragments, bytes and storage | `reassembler memory stays bounded…`, `a flooder is rate limited…`, `made-up receipts cannot fill the memory` |
+| Trigger large answers with tiny requests | A neighbour's sync list is answered at most every 15 s per link | `asking for a sync again and again…` |
 | Block a message by sending garbage under its ID | IDs are hashes of the content | `garbage cannot take a real message's place…` |
 | Copy the storage of a locked phone | SQLCipher, with a key sealed by the Android Keystore | By design; not tested against forensic tools |
 
