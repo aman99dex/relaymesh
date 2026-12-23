@@ -29,6 +29,8 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          # avdmanager and the emulator otherwise disagree about where this is
+          export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p "$ANDROID_AVD_HOME"
           yes | sdkmanager --licenses > /dev/null || true
           sdkmanager emulator platform-tools "$IMAGE" | tail -1
           for port in 5554 5556; do
@@ -36,15 +38,15 @@ jobs:
             nohup emulator -avd "phone$port" -port $port -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 -cores 2 > "emulator-$port.log" 2>&1 &
           done
           for port in 5554 5556; do
-            timeout 600 adb -s "emulator-$port" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+            timeout 300 adb -s "emulator-$port" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
             for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb -s "emulator-$port" shell settings put global $s 0; done
             adb -s "emulator-$port" shell svc bluetooth enable
           done
       - run: demo/two-phones.sh emulator-5554 emulator-5556
       - if: always()
         run: |
-          tail -20 emulator-*.log
-          for port in 5554 5556; do adb -s "emulator-$port" logcat -d > "logcat-$port.txt"; done
+          for f in emulator-*.log; do echo "== $f"; tail -n 25 "$f"; done
+          for port in 5554 5556; do adb -s "emulator-$port" logcat -d > "logcat-$port.txt" || true; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
