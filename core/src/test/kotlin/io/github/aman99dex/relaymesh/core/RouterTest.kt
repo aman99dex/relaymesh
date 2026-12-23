@@ -117,6 +117,16 @@ class RouterTest {
         assertEquals(1, net.got[1].count { it.type == Envelope.DATA })
     }
 
+    @Test fun `setting the clock back does not stall the mesh`() {
+        val net = TestNet()
+        net.line(3)
+        net.run(1_000)
+        net.now -= 3_600_000
+        net.routers[0].originate(net.data(), net.now)
+        net.run(1_000)
+        assertEquals(1, net.got[2].size)
+    }
+
     // --- hostile neighbours: `evil` is a raw link into an honest node ---
 
     private class Evil(val net: TestNet, victim: Int) {

@@ -70,6 +70,7 @@ class Router(
     private val timers = PriorityQueue<Timer>(compareBy<Timer>({ it.at }, { it.seq }))
     private var timerSeq = 0L
     private var nextSweep = 0L
+    private var lastTick = 0L
     var storedBytes = 0
         private set
 
@@ -108,6 +109,14 @@ class Router(
     }
 
     fun tick(now: Long) {
+        // Someone corrected the phone's clock. Without this, forwards and syncs would wait for the old time to come round again.
+        if (now < lastTick) {
+            val moved = timers.map { Timer(it.at + now - lastTick, it.seq, it.run) }
+            timers.clear()
+            timers += moved
+            nextSweep = now
+        }
+        lastTick = now
         while (true) {
             val t = timers.peek()?.takeIf { it.at <= now } ?: break
             timers.poll()

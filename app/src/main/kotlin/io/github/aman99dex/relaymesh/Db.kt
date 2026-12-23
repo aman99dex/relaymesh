@@ -107,10 +107,10 @@ abstract class AppDb : RoomDatabase() {
             }
         }
 
-        fun open(context: Context): AppDb {
+        fun open(context: Context, name: String = "relaymesh.db"): AppDb {
             System.loadLibrary("sqlcipher")
             val key = KeyVault.secret(File(context.filesDir, "db.key")) { ByteArray(32).also(SecureRandom()::nextBytes) }
-            return Room.databaseBuilder(context, AppDb::class.java, "relaymesh.db")
+            return Room.databaseBuilder(context, AppDb::class.java, name)
                 .openHelperFactory(SupportOpenHelperFactory(key))
                 .addMigrations(FROM_1)
                 .build()

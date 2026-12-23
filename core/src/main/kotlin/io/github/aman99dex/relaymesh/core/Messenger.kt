@@ -79,7 +79,12 @@ class Messenger(
     private fun outbox() = kv.entries(OUTBOX).mapValues { Outgoing.decode(it.value) }
 
     /** Call once after construction: puts whatever was still in flight back into the mesh. */
-    fun start() = outbox().values.forEach { it.envelope?.takeIf(::alive)?.let(originate) }
+    fun start() {
+        // Past this age a sender has given up and its last envelope has expired, so no copy can still arrive.
+        val oldest = now() - GIVE_UP_MS - 2 * lifetimeSec * 1000
+        kv.entries("received").forEach { (key, at) -> if (ByteBuffer.wrap(at).getLong() < oldest) kv.delete("received", key) }
+        outbox().values.forEach { it.envelope?.takeIf(::alive)?.let(originate) }
+    }
 
     /** Both sides have to do this. Envelopes from someone who isn't a contact are ignored. */
     fun addContact(card: ContactCard): Contact = commit {
@@ -150,7 +155,7 @@ class Messenger(
         // The same message re-encrypted after its first envelope expired is new to the ratchet but not to us.
         val key = "${from.key}/$id"
         if (kv.get("received", key) != null) return
-        kv.put("received", key, ByteArray(0))
+        kv.put("received", key, ByteBuffer.allocate(8).putLong(now()).array())
         listener.onMessage(from, id, text, sentAt)
     }
 
