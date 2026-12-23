@@ -6,7 +6,7 @@ Each milestone ends with something that runs, a learning note in `docs/learn/`, 
 |---|---|---|
 | **M0** | Identity, QR contact exchange, encrypted storage | Done |
 | **M1** | 1:1 end-to-end encrypted chat | **Half done.** Sessions, envelopes and receipts work. The internet transport (Nostr relays, [ADR 0004](adr/0004-internet-nostr-webrtc.md)) is **not built** |
-| **M2** | Chat over BLE, one hop | Written. See the status table in the [README](../README.md) for what has been tested |
+| **M2** | Chat over BLE, one hop | Works between two emulators, whose simulated radio has no interference, range or MTU trouble. **Not tried on real phones** |
 | **M3** | Multi-hop mesh | Done over LAN and in simulation. Not tried with phones and radios. Choosing between internet and mesh waits for M1 |
 | M4 | Voice notes (Codec2/Opus), then calls (WebRTC online, Wi-Fi Aware offline) | Not started |
 | M5 | Hardening | Started: threat model, padding. Not started: panic wipe, reproducible build, F-Droid |

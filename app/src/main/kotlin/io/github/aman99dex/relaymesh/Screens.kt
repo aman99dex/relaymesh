@@ -85,7 +85,8 @@ fun Home(app: RelayMeshApp, name: String, contacts: List<Contact>, onOpen: (Stri
         item {
             Text(name, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.headlineSmall)
             Text(
-                when (neighbours) { 0 -> "No devices in range"; 1 -> "1 device in range"; else -> "$neighbours devices in range" },
+                // Links, not devices: one phone reached over both Wi-Fi and Bluetooth has two.
+                when (neighbours) { 0 -> "No devices in range"; 1 -> "Connected, 1 link"; else -> "Connected, $neighbours links" },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

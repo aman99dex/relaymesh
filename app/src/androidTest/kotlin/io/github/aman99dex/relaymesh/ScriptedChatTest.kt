@@ -21,10 +21,10 @@ import org.junit.Test
 import java.io.File
 
 /**
- * One half of a chat between two devices. `demo/two-phones.sh` runs it on both at once; without the
- * arguments that script passes, these tests are skipped.
+ * One side of a chat whose other side is another device (`demo/two-phones.sh`) or a desktop process
+ * (`demo/phone-and-desktop.sh`). Without the arguments those scripts pass, these tests are skipped.
  */
-class TwoPhonesTest {
+class ScriptedChatTest {
     private val permissions = BleTransport.permissions().toList() +
         if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()
 
@@ -54,25 +54,26 @@ class TwoPhonesTest {
             type("Display name", me!!)
             ui.onNodeWithText("Continue").performClick()
         }
-        waitFor("in range")
+        waitFor("Paste")
         InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply { putString("card", runBlocking { app.myCard() }) })
     }
 
-    /** Step 2, on both at once: add the other phone, wait for it to appear, then write and read one message each. */
+    /** Step 2: add the other side, wait for a link, then write and read one message each. */
     @Test fun chat() {
         val peer = args.getString("peer")
         assumeTrue(peer != null)
+        args.getString("lanPeer")?.let { app.lanPeer = it; MeshService.start(app) }
         ui.onNodeWithText("Paste").performClick()
         type("Contact code", args.getString("peerCard")!!)
         ui.onNodeWithText("Add contact").performClick()
         waitFor("Added $peer")
-        waitFor("1 device in range")
+        waitFor("Connected")
         ui.onNodeWithText(peer!!).performClick()
         type("Message", "hello from ${app.displayName}")
         ui.onNodeWithText("Send").performClick()
         waitFor("Delivered")
         waitFor("hello from $peer")
         screenshot()
-        Thread.sleep(15_000) // stay up until the other phone has its receipt too
+        Thread.sleep(15_000) // stay up until the other side has its receipt too
     }
 }

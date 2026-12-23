@@ -59,7 +59,15 @@ CI re-runs the simulator and compares the file byte for byte. All tables matched
 
 **Fix:** corrected the byte. The strict comparison stays: it also proved that the simulator gives the same results on both systems.
 
-## 8. Setting the clock back would have frozen the mesh
+## 8. One phone counted as two
+The first Bluetooth test between two emulators failed, although both logged "link up". One side timed out waiting for "1 device in range".
+
+**Cause:** the emulators also share a simulated Wi-Fi network, so they had found each other over LAN as well. The screen counted links and called
+them devices. The test was also weaker than intended: messages could have gone over Wi-Fi.
+
+**Fix:** the app now says "Connected, 2 links", and the test turns Wi-Fi off, so that only Bluetooth can carry the messages.
+
+## 9. Setting the clock back would have frozen the mesh
 Timers were stored as wall-clock times. If the phone's clock was corrected by an hour, every pending forward and sync would have waited an hour.
 
 **Fix:** when time goes backwards, the router moves its timers by the same amount. Test: `setting the clock back does not stall the mesh`.

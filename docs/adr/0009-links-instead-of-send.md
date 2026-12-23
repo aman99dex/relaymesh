@@ -23,6 +23,9 @@ that hides its neighbours makes all four impossible.
 - − TCP hides losses that BLE would show, so the LAN demo says nothing about radio behaviour.
 - − Networks that block broadcast need an address typed in. mDNS would face the same block.
 
+- − A phone reachable over both radios is two neighbours, and gets everything twice. Deduplication hides it; only bandwidth is lost.
+  Recognising it needs the authenticated handshake that Noise will bring.
+
 ## Alternatives considered
 - **Google Nearby Connections:** solves discovery on both radios, but needs Play Services and its source is closed.
 - **BLE advertisements only, without connections:** no connection limits and a true broadcast, but at most a few

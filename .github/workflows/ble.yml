@@ -3,7 +3,7 @@ name: BLE
 on:
   push:
     branches: [main, mesh]
-    paths: ["app/**", "core/**", "demo/two-phones.sh", ".github/workflows/ble.yml"]
+    paths: ["app/**", "core/**", "node/**", "demo/*.sh", ".github/workflows/ble.yml"]
   workflow_dispatch:
 
 permissions:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   two-emulators:
-    name: Two emulators chat over virtual Bluetooth LE
+    name: Two emulators over virtual Bluetooth LE, one with desktop processes
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+      - run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :node:installDist
       - run: ./gradlew --stop
       - name: Start two emulators. They share one simulated radio (netsim).
         run: |
@@ -43,6 +43,7 @@ jobs:
             adb -s "emulator-$port" shell svc bluetooth enable
           done
       - run: demo/two-phones.sh emulator-5554 emulator-5556
+      - run: demo/phone-and-desktop.sh emulator-5554
       - if: always()
         run: |
           for f in emulator-*.log; do echo "== $f"; tail -n 25 "$f"; done

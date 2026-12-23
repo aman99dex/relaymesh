@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Two Android devices chat with each other over Bluetooth LE. Each runs the real app; this script swaps
-# their contact cards and starts both halves of TwoPhonesTest at the same time.
+# their contact cards and starts both halves of ScriptedChatTest at the same time.
 #
 #   ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
 #   demo/two-phones.sh SERIAL_A SERIAL_B        (serials from `adb devices`)
@@ -14,11 +14,11 @@ a=${1:?usage: two-phones.sh SERIAL_A SERIAL_B} b=${2:?usage: two-phones.sh SERIA
 app=io.github.aman99dex.relaymesh
 out=$(mktemp -d)
 
-trap 'for s in "$a" "$b"; do adb -s "$s" shell svc wifi enable; done' EXIT
+trap 'for s in "$a" "$b"; do adb -s "$s" shell svc wifi enable; adb -s "$s" shell am force-stop $app; done' EXIT
 
 run() { # SERIAL TEST ARGS...
   local serial=$1 test=$2; shift 2
-  adb -s "$serial" shell am instrument -w -r -e class "$app.TwoPhonesTest#$test" "$@" "$app.test/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r'
+  adb -s "$serial" shell am instrument -w -r -e class "$app.ScriptedChatTest#$test" "$@" "$app.test/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r'
 }
 card() { sed -n 's/^INSTRUMENTATION_STATUS: card=//p' "$1" | head -1; }
 

@@ -65,7 +65,7 @@ class ChatOnDeviceTest {
             type("Display name", "Phone")
             ui.onNodeWithText("Continue").performClick()
         }
-        waitFor("1 device in range")
+        waitFor("Connected")
 
         ui.onNodeWithText("Paste").performClick()
         type("Contact code", laptop.card)
