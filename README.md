@@ -1,4 +1,4 @@
-# RelayMesh
+# RelayMesh: an encrypted Android messenger that works offline over a Bluetooth mesh
 
 [![CI](https://github.com/aman99dex/relaymesh/actions/workflows/ci.yml/badge.svg)](https://github.com/aman99dex/relaymesh/actions/workflows/ci.yml)
 
@@ -38,3 +38,7 @@ Screenshots of the app come out black on purpose (`FLAG_SECURE`). To inspect the
 
 ## License
 AGPL-3.0. See [ADR 0005](docs/adr/0005-license-agpl.md).
+
+## Related projects
+
+- [Decentralised-P2P-File-Sharing](https://github.com/aman99dex/Decentralised-P2P-File-Sharing): encrypted peer-to-peer file transfer in Go
