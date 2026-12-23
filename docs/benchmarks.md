@@ -17,7 +17,7 @@ It rewrites the tables below. The seeds are fixed, and CI fails if the file it p
 | Links | Point to point, like BLE GATT connections. No broadcast. No limit on the number of connections, though real phones hold about 7. |
 | Frame size | 185 bytes, plus 14 bytes of overhead |
 | Radio | 100 kbit/s per node, one frame at a time, 15 ms added latency. No interference between nodes. |
-| Traffic | One 512-byte envelope every 3 s between random pairs, answered by a receipt. 5 seeds × 40 messages per row (3 seeds for junk floods). |
+| Traffic | One 512-byte envelope every 3 s between random pairs, answered by a receipt. 5 seeds Ã— 40 messages per row (3 seeds for junk floods). |
 | Time allowed | 3 minutes after the last message, except where stated |
 
 The 100 kbit/s, 15 ms and 14 bytes are assumptions, not measurements. Treat latencies as useful for comparing
