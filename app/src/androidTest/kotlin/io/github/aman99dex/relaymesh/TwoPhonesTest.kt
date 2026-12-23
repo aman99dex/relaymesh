@@ -1,8 +1,10 @@
 package io.github.aman99dex.relaymesh
 
 import android.Manifest
+import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -16,6 +18,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
+import java.io.File
 
 /**
  * One half of a chat between two devices. `demo/two-phones.sh` runs it on both at once; without the
@@ -34,6 +37,14 @@ class TwoPhonesTest {
     private fun waitFor(text: String, ms: Long = 120_000) =
         ui.waitUntil(ms) { ui.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
     private fun type(field: String, text: String) = ui.onNode(hasText(field) and hasSetTextAction()).performTextInput(text)
+
+    /** The app blocks screenshots, so this test lifts the block for itself. The script collects the picture. */
+    private fun screenshot() {
+        ui.runOnUiThread { ui.activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+        Thread.sleep(2_000)
+        val png = File(app.getExternalFilesDir(null), "chat.png")
+        png.outputStream().use { InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
 
     /** Step 1: take the name given in `me` and report our contact card to the script. */
     @Test fun reportCard() {
@@ -61,6 +72,7 @@ class TwoPhonesTest {
         ui.onNodeWithText("Send").performClick()
         waitFor("Delivered")
         waitFor("hello from $peer")
+        screenshot()
         Thread.sleep(15_000) // stay up until the other phone has its receipt too
     }
 }

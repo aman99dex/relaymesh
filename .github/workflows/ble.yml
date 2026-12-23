@@ -51,4 +51,6 @@ jobs:
         if: always()
         with:
           name: logs
-          path: "*-555*.*"
+          path: |
+            *-555*.*
+            build/chat-*.png

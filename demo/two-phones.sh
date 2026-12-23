@@ -5,7 +5,7 @@
 #   ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
 #   demo/two-phones.sh SERIAL_A SERIAL_B        (serials from `adb devices`)
 #
-# With real phones, turn Wi-Fi off on both: otherwise they may find each other over the LAN instead.
+# Wi-Fi is off during the test, so Bluetooth is the only way for them to meet. It is turned on again after.
 # This reinstalls the app, which deletes the identity and messages it had.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -13,6 +13,8 @@ export MSYS_NO_PATHCONV=1
 a=${1:?usage: two-phones.sh SERIAL_A SERIAL_B} b=${2:?usage: two-phones.sh SERIAL_A SERIAL_B}
 app=io.github.aman99dex.relaymesh
 out=$(mktemp -d)
+
+trap 'for s in "$a" "$b"; do adb -s "$s" shell svc wifi enable; done' EXIT
 
 run() { # SERIAL TEST ARGS...
   local serial=$1 test=$2; shift 2
@@ -24,6 +26,7 @@ for s in "$a" "$b"; do
   adb -s "$s" uninstall "$app" >/dev/null 2>&1 || true
   adb -s "$s" install -r app/build/outputs/apk/debug/app-debug.apk
   adb -s "$s" install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+  adb -s "$s" shell svc wifi disable
   adb -s "$s" logcat -c || true
 done
 
@@ -36,9 +39,11 @@ run "$b" chat -e peer Asha -e peerCard "$card_a" > "$out/b" & pb=$!
 wait $pa $pb || true
 
 ok=1
+mkdir -p build
 for x in a b; do
   serial=${!x}
   echo "--- $serial"
+  adb -s "$serial" pull "/sdcard/Android/data/$app/files/chat.png" "build/chat-$x.png" >/dev/null || true
   adb -s "$serial" logcat -d -s RelayMeshBle:* RelayMesh:* | tail -20
   grep -q '^OK (1 test)' "$out/$x" || { ok=0; cat "$out/$x"; }
   adb -s "$serial" logcat -d -s RelayMeshBle:I | grep -q 'link up' || { ok=0; echo "$serial had no BLE link"; }

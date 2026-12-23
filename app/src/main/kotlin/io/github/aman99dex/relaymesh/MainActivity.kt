@@ -1,7 +1,6 @@
 package io.github.aman99dex.relaymesh
 
 import android.Manifest
-import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -29,12 +28,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // No screenshots, and no preview in the recent-apps screen. Debug builds can opt out to take the README's pictures:
-        // adb shell am start -n io.github.aman99dex.relaymesh/.MainActivity --ez allow_screenshots true
-        val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
-        if (!(debuggable && intent.getBooleanExtra("allow_screenshots", false))) {
-            window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
-        }
+        // No screenshots, and no preview in the recent-apps screen.
+        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         setContent {
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
                 Surface { Screens(application as RelayMeshApp) }
