@@ -1,0 +1,27 @@
+# Two networks with no route between them. Only bob is on both, so anything alice and carol
+# exchange has to be relayed by bob. Neighbours are found by UDP broadcast: no addresses here.
+name: relaymesh-demo
+services:
+  alice: &node
+    image: relaymesh-node
+    build: { context: .., dockerfile: demo/Dockerfile }
+    command: ["--name", "alice", "--listen", "7001", "--discover", "--mtu", "185"]
+    networks: [left]
+    volumes: ["alice:/data"]
+  bob:
+    <<: *node
+    command: ["--name", "bob", "--listen", "7001", "--discover", "--mtu", "185", "--tap", "/data/tap"]
+    networks: [left, right]
+    volumes: ["bob:/data"]
+  carol:
+    <<: *node
+    command: ["--name", "carol", "--listen", "7001", "--discover", "--mtu", "185"]
+    networks: [right]
+    volumes: ["carol:/data"]
+networks:
+  left: { internal: true }
+  right: { internal: true }
+volumes:
+  alice:
+  bob:
+  carol:

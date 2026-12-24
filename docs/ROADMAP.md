@@ -1,19 +1,28 @@
 # Roadmap
 
-Each milestone ends with a working demo, a LEARN note (`docs/learn/`), and an ADR for every new
-decision.
+Each milestone ends with something that runs, a learning note in `docs/learn/`, and an ADR for every new decision.
 
-| # | Milestone | Done when | You learn |
-|---|---|---|---|
-| **M0** ✅ | Identity, QR contact exchange, encrypted storage | Two phones scan each other's codes and see matching fingerprints | Compose, Android Keystore, Ed25519, encryption at rest |
-| M1 | 1:1 E2E chat over the internet (libsignal + Nostr relays) | Two phones on different networks chat; the relay sees only ciphertext | Signal protocol (X3DH/PQXDH, Double Ratchet), WebSockets, coroutines/Flow |
-| M2 | BLE chat between 2 phones, 1 hop | Messages work in airplane mode with Bluetooth on | GATT, Android 12+ permissions, foreground services |
-| M3 | Multi-hop mesh + transport router | A → B → C works with A and C out of range; switches automatically between internet and mesh | TTL flooding, deduplication, store-and-forward / delay-tolerant networking |
-| M4 | Voice notes (Codec2/Opus), then calls (WebRTC online, Wi-Fi Aware offline) | A push-to-talk note crosses 3 hops; a 1-hop offline call works | NDK/C interop, audio codecs, jitter buffers |
-| M5 | Hardening | THREAT_MODEL.md, panic wipe, metadata padding, reproducible build, F-Droid listing | Security engineering |
-| M6 | Stretch goals | MLS groups, Meshtastic LoRa bridge, Rust core | Advanced protocols |
+| # | Milestone | State |
+|---|---|---|
+| **M0** | Identity, QR contact exchange, encrypted storage | Done |
+| **M1** | 1:1 end-to-end encrypted chat | **Half done.** Sessions, envelopes and receipts work. The internet transport (Nostr relays, [ADR 0004](adr/0004-internet-nostr-webrtc.md)) is **not built** |
+| **M2** | Chat over BLE, one hop | Works between two emulators, whose simulated radio has no interference, range or MTU trouble. **Not tried on real phones** |
+| **M3** | Multi-hop mesh | Done over LAN and in simulation. Not tried with phones and radios. Choosing between internet and mesh waits for M1 |
+| M4 | Voice notes (Codec2/Opus), then calls (WebRTC online, Wi-Fi Aware offline) | Not started |
+| M5 | Hardening | Started: threat model, padding. Not started: panic wipe, reproducible build, F-Droid |
+| M6 | MLS groups, Meshtastic LoRa bridge, Rust core | Not started |
 
-## Measure everything (resume numbers)
+## Next, in order
 
-Latency per hop, delivery rate over N hops, battery drain per hour in relay mode, and APK size.
-Record them in `docs/benchmarks.md` as each milestone lands.
+1. **Two, then three real phones** in a line, out of range of each other at the ends. Record latency per hop, throughput and battery drain. Nothing else
+   matters as much.
+2. **Noise handshake on neighbour links** (ADR 0003), so that listeners can't read sync lists.
+3. **Rotate the BLE advertisement number** together with the radio address.
+4. **Block and remove contacts**, and session recovery after one side loses its database.
+5. **Java 21**, to follow current libsignal releases.
+6. **Nostr transport.**
+
+## Measure everything
+
+Simulated results are in [benchmarks.md](benchmarks.md). Still to measure on hardware: latency per hop, delivery over N hops, and
+battery drain per hour while relaying.

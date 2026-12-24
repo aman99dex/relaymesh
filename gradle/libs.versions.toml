@@ -10,6 +10,9 @@ sqlite = "2.4.0"
 zxing = "3.5.3"
 zxingEmbedded = "4.3.0"
 bouncycastle = "1.79"
+libsignal = "0.96.4" # the last release for Java 17; 0.97+ needs a Java 21 runtime
+desugar = "2.1.4"
+testRunner = "1.6.2"
 
 [libraries]
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
@@ -23,6 +26,12 @@ sqlite = { module = "androidx.sqlite:sqlite", version.ref = "sqlite" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 zxing-embedded = { module = "com.journeyapps:zxing-android-embedded", version.ref = "zxingEmbedded" }
 bouncycastle = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
+libsignal-client = { module = "org.signal:libsignal-client", version.ref = "libsignal" }
+libsignal-android = { module = "org.signal:libsignal-android", version.ref = "libsignal" }
+desugar = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugar" }
+compose-ui-test = { module = "androidx.compose.ui:ui-test-junit4" }
+test-runner = { module = "androidx.test:runner", version.ref = "testRunner" }
+test-rules = { module = "androidx.test:rules", version = "1.6.1" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

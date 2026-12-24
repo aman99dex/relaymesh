@@ -1,6 +1,6 @@
 # ADR 0003: Crypto stack built only from vetted primitives
 
-**Status:** Accepted, 2026-10-16
+**Status:** Accepted, 2026-10-16. The 1:1 sessions are described in [ADR 0006](0006-sessions-without-a-server.md). **Noise on neighbour links is not built yet**, although M2 is
 
 ## Context
 "Highly encrypted" is only real if no one hand-rolls the cryptography. We need identity,

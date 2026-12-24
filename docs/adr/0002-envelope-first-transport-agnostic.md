@@ -1,6 +1,6 @@
 # ADR 0002: Encrypt into an envelope first; transports only carry opaque bytes
 
-**Status:** Accepted, 2026-10-16
+**Status:** Accepted, 2026-10-16. The `Transport` interface below was replaced in [ADR 0009](0009-links-instead-of-send.md)
 
 ## Context
 The app must work over the internet when it's available and fall back to BLE, Wi-Fi Aware, LAN,
